@@ -43,7 +43,9 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Warrior|Combat")
 	AWarriorBaseWeapon* GetCharacterCurrentEquippedWeapon() const;
+	//Define a current equipped weapon tag and below function to get current equipped weapon from CharacterCarriedWeaponMap
 
+	//Toggle weapon collision
 	UFUNCTION(BlueprintCallable, Category = "Warrior|Combat")
 	void ToggleWeaponCollision(bool bShouldEnable, EToggleDamageType ToggleDamageType = EToggleDamageType::CurrentEquippedWeapon);
 

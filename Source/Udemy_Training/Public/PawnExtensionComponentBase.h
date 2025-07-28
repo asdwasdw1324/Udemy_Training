@@ -7,8 +7,11 @@
 #include "PawnExtensionComponentBase.generated.h"
 
 //The shared pawn extension component base class.
-//Provides access to owning pawn and controller.
+
+//Provides access to owning Pawn and Controller.
+
 //Any other components that need access to the owning pawn or controller should derive from this class
+
 //Not only for the combat system, but also for the movement system, the animation system, etc.
 
 UCLASS( ClassGroup=(Custom), meta=(BlueprintSpawnableComponent) )

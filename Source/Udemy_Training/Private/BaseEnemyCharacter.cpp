@@ -2,7 +2,7 @@
 
 
 #include "BaseEnemyCharacter.h"
-
+#include "UI/EnemyUIComponent.h"
 #include "DataAsset_StartUpDataBase.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Combat/EnemyCombatComponent.h"
@@ -23,11 +23,18 @@ ABaseEnemyCharacter::ABaseEnemyCharacter()
 	GetCharacterMovement()->BrakingDecelerationWalking = 1000.0f;
 
 	EnemyCombatComponent = CreateDefaultSubobject<UEnemyCombatComponent>("EnemyCombatComponent");
+
+	EnemyUIComponent = CreateDefaultSubobject<UEnemyUIComponent>("EnemyUIComponent");
 }
 
 UPawnCombatComponent* ABaseEnemyCharacter::GetPawnCombatComponent() const
 {
 	return EnemyCombatComponent;
+}
+
+UPawnUIComponent* ABaseEnemyCharacter::GetPawnUIComponent() const
+{
+	return EnemyUIComponent;
 }
 
 void ABaseEnemyCharacter::PossessedBy(AController* NewController)

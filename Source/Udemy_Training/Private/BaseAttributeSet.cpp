@@ -6,6 +6,9 @@
 #include "DebugHelper.h"
 #include "WarriorBlueprintFunctionLibrary.h"
 #include "BaseGameTags.h"
+#include "Interfaces/PawnUIInterface.h"
+#include "UI/PawnUIComponent.h"
+#include "UI/HeroUIComponent.h"
 
 UBaseAttributeSet::UBaseAttributeSet()
 {
@@ -19,16 +22,33 @@ UBaseAttributeSet::UBaseAttributeSet()
 
 void UBaseAttributeSet::PostGameplayEffectExecute(const struct FGameplayEffectModCallbackData& Data)
 {
+	if (!CachedPawnUIInterface.IsValid())
+	{
+		CachedPawnUIInterface = TWeakInterfacePtr<IPawnUIInterface>(Data.Target.GetAvatarActor());
+	}
+	checkf(CachedPawnUIInterface.IsValid(), TEXT("CachedPawnUIInterface is not valid!"));
+	
+	UPawnUIComponent* PawnUIComponent = CachedPawnUIInterface->GetPawnUIComponent();
+
+	checkf(PawnUIComponent, TEXT("PawnUIComponent is not valid!"));
+
 	if (Data.EvaluatedData.Attribute == GetCurrentHealthAttribute())
 	{
 		const float NewCurrentHealth = FMath::Clamp(GetCurrentHealth(), 0.f, GetMaxHealth());
 		SetCurrentHealth(NewCurrentHealth);
+
+		PawnUIComponent->OnCurrentHealthChanged.Broadcast(GetCurrentHealth()/GetMaxHealth());
 	}
 
 	if (Data.EvaluatedData.Attribute == GetCurrentRageAttribute())
 	{
 		const float NewCurrentRage = FMath::Clamp(GetCurrentRage(), 0.f, GetMaxRage());
 		SetCurrentRage(NewCurrentRage);
+
+		if (UHeroUIComponent* HeroUIComponent = CachedPawnUIInterface->GetHeroUIComponent())
+		{
+			HeroUIComponent->OnCurrentRageChanged.Broadcast(GetCurrentRage()/GetMaxRage());
+		}
 	}
 
 	if (Data.EvaluatedData.Attribute == GetDamageTakenAttribute())
@@ -40,12 +60,13 @@ void UBaseAttributeSet::PostGameplayEffectExecute(const struct FGameplayEffectMo
 
 		const FString DebugString = FString::Printf(TEXT("Guardian: OldHealth: %f, DamageDone: %f, NewHealth: %f"), OldHealth, DamageDone, NewCurrentHealth);
 		Debug::Print(DebugString, FColor::Green);
-		
-		if (NewCurrentHealth == 0.f)
-		{
-			Debug::Print(TEXT("The pawn is dead!"), FColor::MakeRandomColor());
 
-			// TODO: Add logic to handle pawn death
+		PawnUIComponent->OnCurrentHealthChanged.Broadcast(GetCurrentHealth()/GetMaxHealth());
+		
+		if (GetCurrentHealth() == 0.f)
+		{
+			//Debug::Print(TEXT("The pawn is dead!"), FColor::MakeRandomColor());
+			
 	        UWarriorBlueprintFunctionLibrary::AddGameplayTagToActorIfNone(Data.Target.GetAvatarActor(),WarriorGameplayTags::Shared_Status_Death);
 			
 		}

@@ -13,6 +13,7 @@
 #include "EnhancedInputSubsystems.h"
 #include "DataAsset/DataAsset_InputConfig.h"
 #include "Combat/HeroCombatComponent.h"
+#include "UI/HeroUIComponent.h"
 
 
 ABaseHeroCharacter::ABaseHeroCharacter()
@@ -46,12 +47,24 @@ ABaseHeroCharacter::ABaseHeroCharacter()
 
 	// Create Hero Combat Component
 	HeroCombatComponent = CreateDefaultSubobject<UHeroCombatComponent>(TEXT("HeroCombatComponent"));
-	
+
+	// Create Hero UI Component
+	HeroUIComponent = CreateDefaultSubobject<UHeroUIComponent>(TEXT("HeroUIComponent"));
 }
 
 UPawnCombatComponent* ABaseHeroCharacter::GetPawnCombatComponent() const
 {
 	return HeroCombatComponent;
+}
+
+UPawnUIComponent* ABaseHeroCharacter::GetPawnUIComponent() const
+{
+	return HeroUIComponent;
+}
+
+UHeroUIComponent* ABaseHeroCharacter::GetHeroUIComponent() const
+{
+	return HeroUIComponent;
 }
 
 void ABaseHeroCharacter::PossessedBy(AController* NewController)

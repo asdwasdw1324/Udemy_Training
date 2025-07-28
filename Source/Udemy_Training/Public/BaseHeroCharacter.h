@@ -6,6 +6,7 @@
 #include "InputActionValue.h"
 #include "Udemy_Training/BaseCharacter.h"
 #include "GameplayTagContainer.h"
+#include "Interfaces/PawnUIInterface.h"
 #include "BaseHeroCharacter.generated.h"
 
 class UCameraComponent;
@@ -16,6 +17,7 @@ class UDataAsset_InputConfig;
 class UDataAsset_StartUpDataBase;
 struct FInputActionValue;
 class UHeroCombatComponent;
+class UHeroUIComponent;
 
 //BaseHeroCharacter class to provide based hero functionality for all characters in the game.
 //Include Camera, Movement and Combat components, provide input data asset for input configuration.
@@ -34,6 +36,11 @@ public:
 	//~ Begin IPawnCombatInterface Interface.
 	virtual UPawnCombatComponent* GetPawnCombatComponent() const override;
 	//~ End IPawnCombatInterface Interface.
+
+	//~ Begin IPawnUIInterface Interface.
+	virtual UPawnUIComponent* GetPawnUIComponent() const override;
+	virtual UHeroUIComponent* GetHeroUIComponent() const override;
+	//~ End IPawnUIInterface Interface.
 
 protected:
 
@@ -58,6 +65,10 @@ private:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Combat", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UHeroCombatComponent> HeroCombatComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UI", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UHeroUIComponent> HeroUIComponent;
+	
 #pragma endregion
 
 	UPROPERTY(EditDefaultsOnly, Category = "CharacterData", meta = (AllowPrivateAccess = "true"))
