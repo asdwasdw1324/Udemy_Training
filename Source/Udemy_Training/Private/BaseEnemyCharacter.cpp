@@ -24,7 +24,7 @@ ABaseEnemyCharacter::ABaseEnemyCharacter()
 
 	EnemyCombatComponent = CreateDefaultSubobject<UEnemyCombatComponent>("EnemyCombatComponent");
 
-	EnemyUIComponent = CreateDefaultSubobject<UEnemyUIComponent>("EnemyUIComponent");
+	//EnemyUIComponent = CreateDefaultSubobject<UEnemyUIComponent>("EnemyUIComponent");
 }
 
 UPawnCombatComponent* ABaseEnemyCharacter::GetPawnCombatComponent() const
@@ -34,8 +34,18 @@ UPawnCombatComponent* ABaseEnemyCharacter::GetPawnCombatComponent() const
 
 UPawnUIComponent* ABaseEnemyCharacter::GetPawnUIComponent() const
 {
-	return EnemyUIComponent;
+	return GetEnemyUIComponent();
 }
+
+UEnemyUIComponent* ABaseEnemyCharacter::GetEnemyUIComponent() const
+{
+	return GetEnemyUIComponent();
+}
+
+// UPawnUIComponent* ABaseEnemyCharacter::GetPawnUIComponent() const
+// {
+// 	return EnemyUIComponent;
+// }
 
 void ABaseEnemyCharacter::PossessedBy(AController* NewController)
 {

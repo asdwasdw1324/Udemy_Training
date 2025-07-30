@@ -15,7 +15,8 @@ UCLASS()
 class UDEMY_TRAINING_API UPawnUIComponent : public UPawnExtensionComponentBase
 {
 	GENERATED_BODY()
+
 public:
-	UPROPERTY(BlueprintAssignable, Category = "UI")
+	UPROPERTY(BlueprintAssignable)
 	FOnPercentChangedDelegate OnCurrentHealthChanged;
 };

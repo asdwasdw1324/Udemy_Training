@@ -26,11 +26,11 @@ void UBaseAttributeSet::PostGameplayEffectExecute(const struct FGameplayEffectMo
 	{
 		CachedPawnUIInterface = TWeakInterfacePtr<IPawnUIInterface>(Data.Target.GetAvatarActor());
 	}
-	checkf(CachedPawnUIInterface.IsValid(), TEXT("CachedPawnUIInterface is not valid!"));
+	checkf(CachedPawnUIInterface.IsValid(), TEXT("%s CachedPawnUIInterface is not valid!"), *Data.Target.GetAvatarActor()->GetActorNameOrLabel());
 	
 	UPawnUIComponent* PawnUIComponent = CachedPawnUIInterface->GetPawnUIComponent();
+	checkf(PawnUIComponent, TEXT("Could not get PawnUIComponent from %s"), *Data.Target.GetAvatarActor()->GetActorNameOrLabel());
 
-	checkf(PawnUIComponent, TEXT("PawnUIComponent is not valid!"));
 
 	if (Data.EvaluatedData.Attribute == GetCurrentHealthAttribute())
 	{
@@ -65,10 +65,7 @@ void UBaseAttributeSet::PostGameplayEffectExecute(const struct FGameplayEffectMo
 		
 		if (GetCurrentHealth() == 0.f)
 		{
-			//Debug::Print(TEXT("The pawn is dead!"), FColor::MakeRandomColor());
-			
 	        UWarriorBlueprintFunctionLibrary::AddGameplayTagToActorIfNone(Data.Target.GetAvatarActor(),WarriorGameplayTags::Shared_Status_Death);
-			
 		}
 	}
 	

@@ -28,6 +28,7 @@ public:
 
 	//~ Begin IPawnUIInterface Interface.
 	virtual UPawnUIComponent* GetPawnUIComponent() const override;
+	virtual UEnemyUIComponent* GetEnemyUIComponent() const override;
 	//~ End IPawnUIInterface Interface.
 
 protected:
@@ -35,8 +36,8 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CombatComponents")
 	TObjectPtr<UEnemyCombatComponent> EnemyCombatComponent;
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UI")
-	TObjectPtr<UEnemyUIComponent> EnemyUIComponent;
+	// UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UI")
+	// TObjectPtr<UEnemyUIComponent> EnemyUIComponent;
 
 	//~ Begin APawn Interface.
 	virtual void PossessedBy(AController* NewController) override;

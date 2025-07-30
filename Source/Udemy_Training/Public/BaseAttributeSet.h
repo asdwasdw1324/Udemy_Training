@@ -7,8 +7,9 @@
 #include "CoreMinimal.h"
 #include "AbilitySystemComponent.h"
 #include "AttributeSet.h"
-#include "Interfaces/PawnUIInterface.h"
 #include "BaseAttributeSet.generated.h"
+
+class IPawnUIInterface;
 
 #define ATTRIBUTE_ACCESSORS(ClassName, PropertyName) \
 GAMEPLAYATTRIBUTE_PROPERTY_GETTER(ClassName, PropertyName) \
