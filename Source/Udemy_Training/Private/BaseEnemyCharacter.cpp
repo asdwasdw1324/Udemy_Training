@@ -7,6 +7,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Combat/EnemyCombatComponent.h"
 #include "Engine/AssetManager.h"
+#include "DebugHelper.h"
 
 ABaseEnemyCharacter::ABaseEnemyCharacter()
 {
@@ -16,7 +17,7 @@ ABaseEnemyCharacter::ABaseEnemyCharacter()
 	bUseControllerRotationYaw = false;
 	bUseControllerRotationRoll = false;
 
-	GetCharacterMovement()->bUseControllerDesiredRotation = true;
+	GetCharacterMovement()->bUseControllerDesiredRotation = false;
 	GetCharacterMovement()->RotationRate = FRotator(0.0f, 180.0f, 0.0f);
 	GetCharacterMovement()->bOrientRotationToMovement = true;
 	GetCharacterMovement()->MaxWalkSpeed = 300.0f;
@@ -24,7 +25,7 @@ ABaseEnemyCharacter::ABaseEnemyCharacter()
 
 	EnemyCombatComponent = CreateDefaultSubobject<UEnemyCombatComponent>("EnemyCombatComponent");
 
-	//EnemyUIComponent = CreateDefaultSubobject<UEnemyUIComponent>("EnemyUIComponent");
+	EnemyUIComponent = CreateDefaultSubobject<UEnemyUIComponent>("EnemyUIComponent");
 }
 
 UPawnCombatComponent* ABaseEnemyCharacter::GetPawnCombatComponent() const
@@ -39,13 +40,8 @@ UPawnUIComponent* ABaseEnemyCharacter::GetPawnUIComponent() const
 
 UEnemyUIComponent* ABaseEnemyCharacter::GetEnemyUIComponent() const
 {
-	return GetEnemyUIComponent();
+	return EnemyUIComponent;
 }
-
-// UPawnUIComponent* ABaseEnemyCharacter::GetPawnUIComponent() const
-// {
-// 	return EnemyUIComponent;
-// }
 
 void ABaseEnemyCharacter::PossessedBy(AController* NewController)
 {
@@ -69,6 +65,8 @@ void ABaseEnemyCharacter::InitialEnemyStartUpData()
 				if (UDataAsset_StartUpDataBase* LoadedData = CharacterStartUpData.Get())
 				{
 					LoadedData->GiveToAbilitySystemComponent(CharacterBaseAbilitySystemComponent, 1);
+
+					Debug::Print(TEXT("Enemy StartUpData Loaded"), FColor::Green);
 				}
 			}
 			)

@@ -9,7 +9,7 @@ ABaseEnemyCharacter* UEnemyGameplayAbility::GetBaseEnemyCharacterFromActorInfo()
 	if (!CachedBaseEnemyCharacter.IsValid())
 	{
 		CachedBaseEnemyCharacter = Cast<ABaseEnemyCharacter>(GetAvatarActorFromActorInfo());
-	}
+	} 
 	return CachedBaseEnemyCharacter.IsValid()? CachedBaseEnemyCharacter.Get() : nullptr;
 }
 
