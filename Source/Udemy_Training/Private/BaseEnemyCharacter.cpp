@@ -39,7 +39,7 @@ UPawnUIComponent* ABaseEnemyCharacter::GetPawnUIComponent() const
 }
 
 UEnemyUIComponent* ABaseEnemyCharacter::GetEnemyUIComponent() const
-{
+{ 
 	return EnemyUIComponent;
 }
 
