@@ -40,6 +40,7 @@ UPawnCombatComponent* UBaseGameplayAbility::GetPawnCombatComponentFromActorInfo(
 	
 }
 
+
 UBaseAbilitySystemComponent* UBaseGameplayAbility::GetBaseAbilitySystemComponentFromActorInfo() const
 {
 	return Cast<UBaseAbilitySystemComponent>(CurrentActorInfo->AbilitySystemComponent);

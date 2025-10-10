@@ -49,6 +49,11 @@ void UGEExecutionCalc_DamageTaken::Execute_Implementation(const FGameplayEffectC
 	//Define EffectSpec
 	const FGameplayEffectSpec& EffectSpec = ExecutionParams.GetOwningSpec();
 
+	// EffectSpec.GetContext().GetSourceObject();
+	// EffectSpec.GetContext().GetAbility();
+	// EffectSpec.GetContext().GetInstigator();
+	// EffectSpec.GetContext().GetEffectCauser();
+	
 	//Define EvaluationParameters
 	FAggregatorEvaluateParameters EvaluationParameters;
 	EvaluationParameters.SourceTags = EffectSpec.CapturedSourceTags.GetAggregatedTags();
