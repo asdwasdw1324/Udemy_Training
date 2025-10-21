@@ -15,6 +15,7 @@ void UBaseGameplayAbility::OnGiveAbility(const FGameplayAbilityActorInfo* ActorI
 	{
 		if (ActorInfo && !Spec.IsActive())
 		{
+			//Active Ability
 			ActorInfo->AbilitySystemComponent->TryActivateAbility(Spec.Handle);
 		}
 	}
@@ -28,6 +29,7 @@ void UBaseGameplayAbility::EndAbility(const FGameplayAbilitySpecHandle Handle, c
 	{
 		if (ActorInfo)
 		{
+			//End Ability
 			ActorInfo->AbilitySystemComponent->ClearAbility(Handle);
 		}
 	}
