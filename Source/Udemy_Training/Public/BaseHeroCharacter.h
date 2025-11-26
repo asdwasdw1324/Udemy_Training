@@ -19,7 +19,7 @@ struct FInputActionValue;
 class UHeroCombatComponent;
 class UHeroUIComponent;
 
-//BaseHeroCharacter class to provide based hero functionality for all characters in the game.
+//BaseHeroCharacter class to provide based hero functionality for all hero characters in the game.
 //Include Camera, Movement and Combat components, provide input data asset for input configuration.
 
 /**
@@ -48,6 +48,7 @@ protected:
 	virtual void PossessedBy(AController* NewController) override;
 	//~ End APawn Interface.
 	
+	//~ For binding input mapping context and input actions in it.
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;;
 	
 	virtual void BeginPlay() override;
@@ -71,10 +72,11 @@ private:
 	
 #pragma endregion
 
-	UPROPERTY(EditDefaultsOnly, Category = "CharacterData", meta = (AllowPrivateAccess = "true"))
+	// Input configuration data asset for hero character
+	UPROPERTY(EditDefaultsOnly, Category = "CharacterHeroData", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UDataAsset_InputConfig> InputConfigDataAsset;
 
-#pragma region Input
+#pragma region Input Functions
 	void Input_Move(const FInputActionValue& Value);
 	void Input_Look(const FInputActionValue& Value);
 

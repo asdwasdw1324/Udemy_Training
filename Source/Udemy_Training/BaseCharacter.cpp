@@ -16,7 +16,7 @@ ABaseCharacter::ABaseCharacter()
 
 	CharacterBaseAbilitySystemComponent = CreateDefaultSubobject<UBaseAbilitySystemComponent>(TEXT("CharacterAbilitySystemComponent"));
 
-	CharacterAttributeSet = CreateDefaultSubobject<UBaseAttributeSet>(TEXT("CharacterAttributeSet"));
+	CharacterBaseAttributeSet = CreateDefaultSubobject<UBaseAttributeSet>(TEXT("CharacterAttributeSet"));
 	
 }
 
