@@ -51,6 +51,7 @@ protected:
 	//~ For binding input mapping context and input actions in it.
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;;
 	
+	//~ Function to call back when game start.
 	virtual void BeginPlay() override;
 
 private:
@@ -79,6 +80,9 @@ private:
 #pragma region Input Functions
 	void Input_Move(const FInputActionValue& Value);
 	void Input_Look(const FInputActionValue& Value);
+	void Input_FreeLookStarted(const FInputActionValue& Value);
+	void Input_FreeLookEnded(const FInputActionValue& Value);
+
 
 	void Input_AbilityInputPressed(FGameplayTag InInputTag);
 	void Input_AbilityInputReleased(FGameplayTag InInputTag);
@@ -89,4 +93,12 @@ public:
 	//Getters for HeroCombatComponent.
 	FORCEINLINE UHeroCombatComponent* GetHeroCombatComponent() const { return HeroCombatComponent; }
 	
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="FreeLook")
+	bool bIsFreeLooking;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="FreeLook")
+	float CameraResetSpeed = 6.0f;
+	
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="LockOn")
+	float CameraRotationSpeed = 6.0f;
 };

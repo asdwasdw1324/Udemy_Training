@@ -7,14 +7,15 @@
 UInputAction* UDataAsset_InputConfig::FindNativeInputActionByTag(const FGameplayTag& InputTag, bool bLogNotFound) const
 {
 
-	for (const auto& InputAction : NativeInputActions)
+	for (const auto& NativeInputAction : NativeInputActions)
 	{
-		if (InputAction.IsValid() && InputAction.InputTag == InputTag)
+		if (NativeInputAction.IsValid() && NativeInputAction.InputTag == InputTag)
 		{
-			return InputAction.InputAction;
+			return NativeInputAction.InputAction;
 		}
 	}
 	
+	bLogNotFound = true;
 	return nullptr;
 }
 

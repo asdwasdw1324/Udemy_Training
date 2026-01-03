@@ -22,7 +22,7 @@ public:
 	template<class UserObject, typename CallBackFunc>
 	inline void BindNativeInputAction(const UDataAsset_InputConfig* InInputConfig, const FGameplayTag& InInputTag, ETriggerEvent TriggerEvent, UserObject* ContextObject, CallBackFunc Func)
 	{
-		checkf(InInputConfig, TEXT("InputConfig is nullptr"));
+		checkf(InInputConfig, TEXT("InputConfig is nullptr, can not bind native input action"));
 		if (UInputAction* FoundInputAction = InInputConfig->FindNativeInputActionByTag(InInputTag))
 		{	
 			BindAction(FoundInputAction, TriggerEvent, ContextObject, Func);

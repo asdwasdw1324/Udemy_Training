@@ -14,15 +14,16 @@ class UInputMappingContext;
  * 
  */
 
+//Warrior input config struct to store the mapping relationship between input tag and input action 
 USTRUCT(BlueprintType)
 struct FWarriorInputConfig
 {
 	GENERATED_BODY()
 public:
-	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Input|Tag")
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (Categories = "Input|Tag"))
 	FGameplayTag InputTag;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Input|Action")
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
 	TObjectPtr<UInputAction> InputAction;
 
 	bool IsValid() const
@@ -41,14 +42,15 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Input|MappingContext")
 	UInputMappingContext* DefaultWarriorMappingContext;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, meta = (TitleProperty = "InputAction"))
+	//State input actions for character
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, meta = (TitleProperty = "InputTag"))
 	TArray<FWarriorInputConfig> NativeInputActions;
 
 	UInputAction* FindNativeInputActionByTag(const FGameplayTag& InputTag, bool bLogNotFound = true) const;
 
 
 
-
+	//Static input actions for ability system
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, meta = (TitleProperty = "InputAction"))
 	TArray<FWarriorInputConfig> AbilityInputActions;
 };
