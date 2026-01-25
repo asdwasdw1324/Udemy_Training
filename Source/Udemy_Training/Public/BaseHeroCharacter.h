@@ -54,7 +54,6 @@ protected:
 	//~ Function to call back when game start.
 	virtual void BeginPlay() override;
 
-private:
 #pragma region Components
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UCameraComponent> FollowCamera;
@@ -80,10 +79,10 @@ private:
 #pragma region Input Functions
 	void Input_Move(const FInputActionValue& Value);
 	void Input_Look(const FInputActionValue& Value);
+	
 	void Input_FreeLookStarted(const FInputActionValue& Value);
 	void Input_FreeLookEnded(const FInputActionValue& Value);
-
-
+	
 	void Input_AbilityInputPressed(FGameplayTag InInputTag);
 	void Input_AbilityInputReleased(FGameplayTag InInputTag);
 	
@@ -99,6 +98,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="FreeLook")
 	float CameraResetSpeed = 6.0f;
 	
+	FRotator FreeLookMovementRotation;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="LockOn")
 	float CameraRotationSpeed = 6.0f;
+	
 };

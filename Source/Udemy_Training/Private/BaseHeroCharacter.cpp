@@ -14,18 +14,19 @@
 #include "DataAsset/DataAsset_InputConfig.h"
 #include "Combat/HeroCombatComponent.h"
 #include "UI/HeroUIComponent.h"
+#include "TimerManager.h"
 
 
 ABaseHeroCharacter::ABaseHeroCharacter()
 {
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
-	
+
 	bUseControllerRotationPitch = false;
-	bUseControllerRotationYaw = true;
+	bUseControllerRotationYaw = false;
 	bUseControllerRotationRoll = false;
-	
+
 	bIsFreeLooking = false;
-	
+
 	// Configure character movement
 	HeroMovementComponent = GetCharacterMovement();
 	HeroMovementComponent->bOrientRotationToMovement = true;
@@ -123,96 +124,57 @@ void ABaseHeroCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 void ABaseHeroCharacter::BeginPlay()
 {
 	Super::BeginPlay();
-	
 }
 
 void ABaseHeroCharacter::Input_Move(const FInputActionValue& Value)
 {
 	const FVector2D MovementVector = Value.Get<FVector2D>();
-	
-	
+
 	if (Controller != nullptr)
 	{
-		// 决定移动的方向基准
 		FRotator RotationContext;
 
 		if (bIsFreeLooking)
 		{
-			// 自由视角模式：基于【角色身体】的朝向移动
-			// 即使我看后面，按W我也是相对于身体向前跑
-			RotationContext = GetActorRotation();
-			
+			RotationContext = FreeLookMovementRotation;
 		}
 		else
 		{
-			// 锁定视角模式：基于【摄像机/控制器】的朝向移动
-			// 我看哪里，按W就往哪里跑
 			RotationContext = Controller->GetControlRotation();
-			
 		}
 
-		// 提取 Yaw 进行平面移动
 		const FRotator YawRotation(0, RotationContext.Yaw, 0);
-
-		// 获取前向向量
-		const FVector Direction = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
-        
-		AddMovementInput(Direction, MovementVector.Y);
-	}	
 		
-		if (Controller != nullptr)
+		const FVector ForwardDirection = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
+		const FVector RightDirection   = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
+
+		// 先添加移动输入（始终以 RotationContext 为基准）
+		FVector DesiredMovement = FVector::ZeroVector;
+		if (MovementVector.Y != 0.f)
 		{
-			FRotator RotationContext;
-
-			if (bIsFreeLooking)
-			{
-				// 基于角色
-				RotationContext = GetActorRotation();
-				
-			}
-			else
-			{
-				// 基于摄像机
-				RotationContext = Controller->GetControlRotation();
-				
-			}
-
-			const FRotator YawRotation(0, RotationContext.Yaw, 0);
-        
-			// 获取右向向量
-			const FVector Direction = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
-        
-			AddMovementInput(Direction, MovementVector.X);
+			DesiredMovement += ForwardDirection * MovementVector.Y;
+			AddMovementInput(ForwardDirection, MovementVector.Y);
 		}
-	
-	
-	// const FVector2D MovementVector = Value.Get<FVector2D>();
-	// if (Controller != nullptr)
-	// {
-	// 	if (MovementVector.Y != 0.0f)
-	// 	{
-	// 		AddMovementInput(GetActorForwardVector(), MovementVector.Y);
-	// 	}
-	// 	if (MovementVector.X != 0.0f)
-	// 	{
-	// 		AddMovementInput(GetActorRightVector(), MovementVector.X);
-	// 	}
+		if (MovementVector.X != 0.f)
+		{
+			DesiredMovement += RightDirection * MovementVector.X;
+			AddMovementInput(RightDirection, MovementVector.X);
+		}
 		
-		
-		// const FRotator MovementRotation(0, Controller->GetControlRotation().Yaw, 0);
-		// if (MovementVector.Y != 0.0f)
-		// {
-		// 	const FVector ForwardDirection = FRotationMatrix(MovementRotation).GetUnitAxis(EAxis::X);
-		// 	AddMovementInput(ForwardDirection, MovementVector.Y);
-		// }
-		//
-		// if (MovementVector.X != 0.0f)
-		// {
-		// 	const FVector RightDirection = FRotationMatrix(MovementRotation).GetUnitAxis(EAxis::Y);
-		// 	AddMovementInput(RightDirection, MovementVector.X);
-		// }
-		
-	
+		// 自由视角下手动让角色朝向移动方向（只在有输入时）
+		if (bIsFreeLooking && DesiredMovement.SizeSquared() > KINDA_SMALL_NUMBER)
+		{
+			const float DeltaTime = GetWorld() ? GetWorld()->GetDeltaSeconds() : (1.0f / 60.0f);
+			const float RotationInterpSpeed = 10.0f; // 可调，越大转向越快
+
+			FRotator CurrentRot = GetActorRotation();
+			FRotator TargetRot = DesiredMovement.Rotation();
+			FRotator NewRot = FMath::RInterpTo(CurrentRot, TargetRot, DeltaTime, RotationInterpSpeed);
+
+			// 仅插值并设置 yaw，保持 pitch/roll 不变
+			SetActorRotation(FRotator(CurrentRot.Pitch, NewRot.Yaw, CurrentRot.Roll));
+		}
+	}	
 }
 
 void ABaseHeroCharacter::Input_Look(const FInputActionValue& Value)
@@ -233,28 +195,29 @@ void ABaseHeroCharacter::Input_Look(const FInputActionValue& Value)
 void ABaseHeroCharacter::Input_FreeLookStarted(const FInputActionValue& Value)
 {
 	bIsFreeLooking = true;
-
-	bUseControllerRotationYaw = false;
 	
+	// 自由视角时，角色不随 movement 朝向旋转
 	HeroMovementComponent->bOrientRotationToMovement = false;
+
+	// 记录当前的朝向，作为后续移动的基准
+	FreeLookMovementRotation = GetActorRotation();
 }
 
 void ABaseHeroCharacter::Input_FreeLookEnded(const FInputActionValue& Value)
 {
 	bIsFreeLooking = false;
-	
-	bUseControllerRotationYaw = true;
-	
-	HeroMovementComponent->bOrientRotationToMovement = true;
-	
+
 	if (Controller)
 	{
+		// Reverted: immediately snap the controller rotation back to match the actor's yaw
 		FRotator CurrentControlRot = Controller->GetControlRotation();
-		FRotator ActorRot = GetActorRotation();
+		FRotator TargetRot = FRotator(CurrentControlRot.Pitch, GetActorRotation().Yaw, CurrentControlRot.Roll);
+		Controller->SetControlRotation(TargetRot);
 		
-		FRotator NewRot = FRotator(CurrentControlRot.Pitch, ActorRot.Yaw, 0.0f);
-        
-		Controller->SetControlRotation(NewRot);
+		HeroMovementComponent->bOrientRotationToMovement = true;
+		
+		bUseControllerRotationYaw = false;
+		
 	}
 }
 
