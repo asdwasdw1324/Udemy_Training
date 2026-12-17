@@ -1,0 +1,743 @@
+diff --git a/Source/Udemy_Training/Private/BaseAttributeSet.cpp b/Source/Udemy_Training/Private/BaseAttributeSet.cpp
+index 4443af6..e53ac1c 100644
+--- a/Source/Udemy_Training/Private/BaseAttributeSet.cpp
++++ b/Source/Udemy_Training/Private/BaseAttributeSet.cpp
+@@ -25,7 +25,7 @@ void UBaseAttributeSet::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
+ {
+ 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+ 
+-	// REPNOTIFY_Always keeps the client side aggregators in sync even when the value did not change.
++	// REPNOTIFY_Always 保证客户端即使数值没变也会收到回调，UI 聚合器不会漏刷新。
+ 	DOREPLIFETIME_CONDITION_NOTIFY(UBaseAttributeSet, CurrentHealth, COND_None, REPNOTIFY_Always);
+ 	DOREPLIFETIME_CONDITION_NOTIFY(UBaseAttributeSet, MaxHealth, COND_None, REPNOTIFY_Always);
+ 	DOREPLIFETIME_CONDITION_NOTIFY(UBaseAttributeSet, CurrentRage, COND_None, REPNOTIFY_Always);
+@@ -34,70 +34,126 @@ void UBaseAttributeSet::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
+ 	DOREPLIFETIME_CONDITION_NOTIFY(UBaseAttributeSet, DefensePower, COND_None, REPNOTIFY_Always);
+ }
+ 
+-void UBaseAttributeSet::PostGameplayEffectExecute(const struct FGameplayEffectModCallbackData& Data)
++IPawnUIInterface* UBaseAttributeSet::GetCachedPawnUIInterface()
+ {
+-	AActor* TargetAvatarActor = Data.Target.GetAvatarActor();
++	if (!CachedPawnUIInterface.IsValid())
++	{
++		// 属性集挂在 ASC 上，Avatar 才是实现了 IPawnUIInterface 的 Pawn。
++		const UAbilitySystemComponent* ASC = GetOwningAbilitySystemComponent();
++		AActor* AvatarActor = ASC ? ASC->GetAvatarActor() : nullptr;
+ 
+-	if (!TargetAvatarActor)
++		if (!AvatarActor)
++		{
++			return nullptr;
++		}
++
++		CachedPawnUIInterface = TWeakInterfacePtr<IPawnUIInterface>(AvatarActor);
++	}
++
++	return CachedPawnUIInterface.Get();
++}
++
++void UBaseAttributeSet::BroadcastHealthChanged()
++{
++	IPawnUIInterface* PawnUIInterface = GetCachedPawnUIInterface();
++
++	if (!PawnUIInterface)
+ 	{
+ 		return;
+ 	}
+ 
+-	if (!CachedPawnUIInterface.IsValid())
++	const float MaxHealthValue = GetMaxHealth();
++
++	if (UPawnUIComponent* PawnUIComponent = PawnUIInterface->GetPawnUIComponent())
+ 	{
+-		CachedPawnUIInterface = TWeakInterfacePtr<IPawnUIInterface>(TargetAvatarActor);
++		PawnUIComponent->OnCurrentHealthChanged.Broadcast(MaxHealthValue > 0.f ? GetCurrentHealth() / MaxHealthValue : 0.f);
+ 	}
++}
+ 
+-	// The avatar is not required to expose a UI interface, for instance when the
+-	// ability system component lives on a non pawn actor. In that case the
+-	// attribute changes still apply and only the UI broadcast is skipped.
+-	IPawnUIInterface* PawnUIInterface = CachedPawnUIInterface.Get();
+-	UPawnUIComponent* PawnUIComponent = PawnUIInterface ? PawnUIInterface->GetPawnUIComponent() : nullptr;
++void UBaseAttributeSet::BroadcastRageChanged()
++{
++	IPawnUIInterface* PawnUIInterface = GetCachedPawnUIInterface();
+ 
+-	const float MaxHealthValue = GetMaxHealth();
++	if (!PawnUIInterface)
++	{
++		return;
++	}
++
++	const float MaxRageValue = GetMaxRage();
++
++	if (UHeroUIComponent* HeroUIComponent = PawnUIInterface->GetHeroUIComponent())
++	{
++		HeroUIComponent->OnCurrentRageChanged.Broadcast(MaxRageValue > 0.f ? GetCurrentRage() / MaxRageValue : 0.f);
++	}
++}
++
++void UBaseAttributeSet::OnRep_CurrentHealth(const FGameplayAttributeData& OldValue)
++{
++	GAMEPLAYATTRIBUTE_REPNOTIFY(UBaseAttributeSet, CurrentHealth, OldValue);
+ 
++	BroadcastHealthChanged();
++}
++
++void UBaseAttributeSet::OnRep_MaxHealth(const FGameplayAttributeData& OldValue)
++{
++	GAMEPLAYATTRIBUTE_REPNOTIFY(UBaseAttributeSet, MaxHealth, OldValue);
++
++	// 最大生命变化会影响血量百分比，需要重新广播一次。
++	BroadcastHealthChanged();
++}
++
++void UBaseAttributeSet::OnRep_CurrentRage(const FGameplayAttributeData& OldValue)
++{
++	GAMEPLAYATTRIBUTE_REPNOTIFY(UBaseAttributeSet, CurrentRage, OldValue);
++
++	BroadcastRageChanged();
++}
++
++void UBaseAttributeSet::OnRep_MaxRage(const FGameplayAttributeData& OldValue)
++{
++	GAMEPLAYATTRIBUTE_REPNOTIFY(UBaseAttributeSet, MaxRage, OldValue);
++
++	BroadcastRageChanged();
++}
++
++void UBaseAttributeSet::PostGameplayEffectExecute(const struct FGameplayEffectModCallbackData& Data)
++{
++	AActor* TargetAvatarActor = Data.Target.GetAvatarActor();
++
++	if (!TargetAvatarActor)
++	{
++		return;
++	}
++
++	// 没有 UI 接口也是合法情况（例如 ASC 挂在非 Pawn 的 Actor 上）：
++	// 属性照常结算，只跳过 UI 广播。
+ 	if (Data.EvaluatedData.Attribute == GetCurrentHealthAttribute())
+ 	{
+-		const float NewCurrentHealth = FMath::Clamp(GetCurrentHealth(), 0.f, MaxHealthValue);
+-		SetCurrentHealth(NewCurrentHealth);
++		SetCurrentHealth(FMath::Clamp(GetCurrentHealth(), 0.f, GetMaxHealth()));
+ 
+-		if (PawnUIComponent)
+-		{
+-			PawnUIComponent->OnCurrentHealthChanged.Broadcast(MaxHealthValue > 0.f ? GetCurrentHealth() / MaxHealthValue : 0.f);
+-		}
++		BroadcastHealthChanged();
+ 	}
+ 
+ 	if (Data.EvaluatedData.Attribute == GetCurrentRageAttribute())
+ 	{
+-		const float MaxRageValue = GetMaxRage();
+-		const float NewCurrentRage = FMath::Clamp(GetCurrentRage(), 0.f, MaxRageValue);
+-		SetCurrentRage(NewCurrentRage);
++		SetCurrentRage(FMath::Clamp(GetCurrentRage(), 0.f, GetMaxRage()));
+ 
+-		if (PawnUIComponent && PawnUIInterface)
+-		{
+-			if (UHeroUIComponent* HeroUIComponent = PawnUIInterface->GetHeroUIComponent())
+-			{
+-				HeroUIComponent->OnCurrentRageChanged.Broadcast(MaxRageValue > 0.f ? GetCurrentRage() / MaxRageValue : 0.f);
+-			}
+-		}
++		BroadcastRageChanged();
+ 	}
+ 
+ 	if (Data.EvaluatedData.Attribute == GetDamageTakenAttribute())
+ 	{
+ 		const float OldHealth = GetCurrentHealth();
+ 		const float DamageDone = GetDamageTaken();
+-		const float NewCurrentHealth = FMath::Clamp(OldHealth - DamageDone, 0.f, MaxHealthValue);
++		const float NewCurrentHealth = FMath::Clamp(OldHealth - DamageDone, 0.f, GetMaxHealth());
+ 		SetCurrentHealth(NewCurrentHealth);
+ 
+ 		const FString DebugString = FString::Printf(TEXT("Guardian: OldHealth: %f, DamageDone: %f, NewHealth: %f"), OldHealth, DamageDone, NewCurrentHealth);
+ 		Debug::Print(DebugString, FColor::Green);
+ 
+-		if (PawnUIComponent)
+-		{
+-			PawnUIComponent->OnCurrentHealthChanged.Broadcast(MaxHealthValue > 0.f ? GetCurrentHealth() / MaxHealthValue : 0.f);
+-		}
++		BroadcastHealthChanged();
+ 		
+-		if (GetCurrentHealth() == 0.f)
++		if (GetCurrentHealth() <= 0.f)
+ 		{
+ 	        UWarriorBlueprintFunctionLibrary::AddGameplayTagToActorIfNone(TargetAvatarActor,WarriorGameplayTags::Shared_Status_Death);
+ 		}
+diff --git a/Source/Udemy_Training/Private/BaseHeroCharacter.cpp b/Source/Udemy_Training/Private/BaseHeroCharacter.cpp
+index 56747d8..066b7f2 100644
+--- a/Source/Udemy_Training/Private/BaseHeroCharacter.cpp
++++ b/Source/Udemy_Training/Private/BaseHeroCharacter.cpp
+@@ -14,9 +14,8 @@
+ #include "DataAsset/DataAsset_InputConfig.h"
+ #include "Combat/HeroCombatComponent.h"
+ #include "UI/HeroUIComponent.h"
+-#include "TimerManager.h"
+ #include "GameFramework/PlayerController.h"
+-#include "InputCoreTypes.h"
++#include "TimerManager.h"
+ 
+ 
+ ABaseHeroCharacter::ABaseHeroCharacter()
+@@ -29,10 +28,6 @@ ABaseHeroCharacter::ABaseHeroCharacter()
+ 
+ 	bIsFreeLooking = false;
+ 
+-	// ABaseCharacter 关闭了 Tick；自由视角的兜底校验和朝向模式刷新都需要它，所以在英雄类里打开。
+-	PrimaryActorTick.bCanEverTick = true;
+-	PrimaryActorTick.bStartWithTickEnabled = true;
+-
+ 	// Configure character movement
+ 	HeroMovementComponent = GetCharacterMovement();
+ 	HeroMovementComponent->bOrientRotationToMovement = true;
+@@ -143,42 +138,33 @@ void ABaseHeroCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
+ 	BaseHeroEnhancedInputComponent->BindNativeInputAction(InputConfigDataAsset, WarriorGameplayTags::InputTag_Jump, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
+ 	BaseHeroEnhancedInputComponent->BindNativeInputAction(InputConfigDataAsset, WarriorGameplayTags::InputTag_FreeLook, ETriggerEvent::Started,  this, &ABaseHeroCharacter::Input_FreeLookStarted);
+ 	BaseHeroEnhancedInputComponent->BindNativeInputAction(InputConfigDataAsset, WarriorGameplayTags::InputTag_FreeLook, ETriggerEvent::Completed, this, &ABaseHeroCharacter::Input_FreeLookEnded);
++	// 输入被取消（切换映射上下文、输入被屏蔽等）时不会触发 Completed，必须同样退出自由视角。
++	BaseHeroEnhancedInputComponent->BindNativeInputAction(InputConfigDataAsset, WarriorGameplayTags::InputTag_FreeLook, ETriggerEvent::Canceled, this, &ABaseHeroCharacter::Input_FreeLookEnded);
+ 	BaseHeroEnhancedInputComponent->BindAbilityInputAction(InputConfigDataAsset, this, &ThisClass::Input_AbilityInputPressed, &ABaseHeroCharacter::Input_AbilityInputReleased);
+ }
+ 
+ void ABaseHeroCharacter::BeginPlay()
+ {
+ 	Super::BeginPlay();
+-	
+-	ApplyFacingMode();
+-}
+ 
+-void ABaseHeroCharacter::Tick(float DeltaTime)
+-{
+-	Super::Tick(DeltaTime);
+-	
+-	// 兜底：以按键真值为准校正 bIsFreeLooking。
+-	// Completed 事件可能丢失（切换映射上下文、输入被屏蔽、重新 possess），
+-	// 一旦丢失角色会永久停在自由视角状态，再也不转身。
+-	if (const APlayerController* PlayerController = GetController<APlayerController>())
++	// 装备武器变化时刷新朝向模式：订阅事件而不是每帧轮询。
++	if (HeroCombatComponent)
+ 	{
+-		// 这里读的是 LeftControl 本体；如果以后把自由视角改绑到别的键，这里要同步修改。
+-		const bool bFreeLookKeyDown = PlayerController->IsInputKeyDown(EKeys::LeftControl);
+-		
+-		if (bFreeLookKeyDown && !bIsFreeLooking)
+-		{
+-			EnterFreeLook();
+-		}
+-		else if (!bFreeLookKeyDown && bIsFreeLooking)
+-		{
+-			ExitFreeLook();
+-		}
++		HeroCombatComponent->OnCurrentEquippedWeaponChanged.AddUObject(this, &ABaseHeroCharacter::HandleCurrentEquippedWeaponChanged);
+ 	}
+-	
+-	// 武器可能在技能里被装备或卸下，所以每帧刷新一次朝向模式。
++
+ 	ApplyFacingMode();
+ }
+ 
++void ABaseHeroCharacter::UnPossessed()
++{
++	Super::UnPossessed();
++
++	// 控制器离开后不会再收到按键的 Completed/Canceled 事件，这里复位自由视角，
++	// 避免下次 Possess 时角色卡在自由视角状态。
++	ExitFreeLook();
++}
++
+ void ABaseHeroCharacter::Input_Move(const FInputActionValue& Value)
+ {
+ 	const FVector2D MovementVector = Value.Get<FVector2D>();
+@@ -295,6 +281,11 @@ bool ABaseHeroCharacter::HasEquippedWeapon() const
+ 	return HeroCombatComponent && HeroCombatComponent->GetCharacterCurrentEquippedWeapon() != nullptr;
+ }
+ 
++void ABaseHeroCharacter::HandleCurrentEquippedWeaponChanged(AWarriorBaseWeapon* /*NewWeapon*/, AWarriorBaseWeapon* /*OldWeapon*/)
++{
++	ApplyFacingMode();
++}
++
+ void ABaseHeroCharacter::Input_AbilityInputPressed(FGameplayTag InInputTag)
+ {
+ 	CharacterBaseAbilitySystemComponent->OnAbilityInputPressed(InInputTag);
+diff --git a/Source/Udemy_Training/Private/Combat/HeroCombatComponent.cpp b/Source/Udemy_Training/Private/Combat/HeroCombatComponent.cpp
+index 7ea6942..05a75f4 100644
+--- a/Source/Udemy_Training/Private/Combat/HeroCombatComponent.cpp
++++ b/Source/Udemy_Training/Private/Combat/HeroCombatComponent.cpp
+@@ -18,7 +18,16 @@ AWarriorHeroWeapon* UHeroCombatComponent::GetHeroCurrentEquippedWeapon() const
+ 
+ float UHeroCombatComponent::GetHeroCurrentEquippedWeaponDamageAtLevel(float InLevel) const
+ {
+-	return GetHeroCurrentEquippedWeapon()->HeroWeaponData.WeaponBaseDamage.GetValueAtLevel(InLevel);
++	const AWarriorHeroWeapon* CurrentWeapon = GetHeroCurrentEquippedWeapon();
++
++	if (!CurrentWeapon)
++	{
++		// 未装备武器时蓝图仍在查询伤害：开发期提示，运行时返回 0 由调用方决定后续流程。
++		ensureMsgf(false, TEXT("%s queries weapon damage without an equipped weapon."), *GetNameSafe(GetOwningPawn()));
++		return 0.f;
++	}
++
++	return CurrentWeapon->HeroWeaponData.WeaponBaseDamage.GetValueAtLevel(InLevel);
+ }
+ 
+ void UHeroCombatComponent::OnHitTargetActor(AActor* HitActor)
+diff --git a/Source/Udemy_Training/Private/Combat/PawnCombatComponent.cpp b/Source/Udemy_Training/Private/Combat/PawnCombatComponent.cpp
+index 4a5680d..3af6e6b 100644
+--- a/Source/Udemy_Training/Private/Combat/PawnCombatComponent.cpp
++++ b/Source/Udemy_Training/Private/Combat/PawnCombatComponent.cpp
+@@ -9,14 +9,26 @@ void UPawnCombatComponent::RegisterSpawnedWeapon(FGameplayTag InWeaponTagToRegis
+ {
+ 	if (!InWeaponToRegister)
+ 	{
+-		UE_LOG(LogTemp, Warning, TEXT("WeaponTag: %s to register is nullptr!"), *InWeaponTagToRegister.ToString());
++		// 武器生成流程传空属于程序性错误：开发期提示，运行时直接返回，避免空解引用。
++		ensureMsgf(false, TEXT("WeaponTag: %s to register is nullptr!"), *InWeaponTagToRegister.ToString());
+ 		return;
+ 	}
+ 
+-	if (CharacterCarriedWeaponMap.Contains(InWeaponTagToRegister))
++	if (AWarriorBaseWeapon** RegisteredWeapon = CharacterCarriedWeaponMap.Find(InWeaponTagToRegister))
+ 	{
+-		UE_LOG(LogTemp, Warning, TEXT("Weapon with the same tag: %s is already registered, the new weapon is ignored."), *InWeaponTagToRegister.ToString());
+-		return;
++		if (*RegisteredWeapon == InWeaponToRegister)
++		{
++			// 同一个武器实例重复注册，委托已经绑好，直接忽略。
++			return;
++		}
++
++		// 同一 tag 换成了新的武器实例：先断开旧武器的委托，
++		// 否则旧武器会继续往本组件派发命中事件（delegate 孤儿）。
++		if (AWarriorBaseWeapon* OldWeapon = *RegisteredWeapon)
++		{
++			OldWeapon->OnWeaponHitTarget.Unbind();
++			OldWeapon->OnWeaponPulledFromTarget.Unbind();
++		}
+ 	}
+ 
+ 	//Register weapon as carried weapon
+@@ -27,10 +39,20 @@ void UPawnCombatComponent::RegisterSpawnedWeapon(FGameplayTag InWeaponTagToRegis
+ 	
+ 	if (bRegisterAsEquippedWeapon)
+ 	{
+-		CurrentEquippedWeaponTag = InWeaponTagToRegister;
++		SetCurrentEquippedWeaponTag(InWeaponTagToRegister);
+ 	}
+ }
+ 
++void UPawnCombatComponent::SetCurrentEquippedWeaponTag(FGameplayTag InWeaponTag)
++{
++	AWarriorBaseWeapon* OldWeapon = GetCharacterCurrentEquippedWeapon();
++
++	CurrentEquippedWeaponTag = InWeaponTag;
++
++	// 即使 tag 没变也广播：武器实例可能已经被替换，订阅方按最新结果重算即可（幂等）。
++	OnCurrentEquippedWeaponChanged.Broadcast(GetCharacterCurrentEquippedWeapon(), OldWeapon);
++}
++
+ AWarriorBaseWeapon* UPawnCombatComponent::GetCharacterCarriedWeaponByTag(const FGameplayTag InWeaponTagToGet) const
+ {
+ 	if (CharacterCarriedWeaponMap.Contains(InWeaponTagToGet))
+@@ -56,28 +78,41 @@ AWarriorBaseWeapon* UPawnCombatComponent::GetCharacterCurrentEquippedWeapon() co
+ //Related Combat Functions
+ void UPawnCombatComponent::ToggleWeaponCollision(bool bShouldEnable, EToggleDamageType ToggleDamageType)
+ {
+-	if (ToggleDamageType == EToggleDamageType::CurrentEquippedWeapon)
++	if (ToggleDamageType != EToggleDamageType::CurrentEquippedWeapon)
+ 	{
+-		AWarriorBaseWeapon* WeaponToToggle = GetCharacterCurrentEquippedWeapon();
++		// 左右手武器尚未实现，显式提示，避免调用方误以为碰撞已经切换。
++		ensureMsgf(false, TEXT("ToggleWeaponCollision does not support EToggleDamageType %d yet."), static_cast<int32>(ToggleDamageType));
++		return;
++	}
+ 
+-		if (!WeaponToToggle)
+-		{
+-			UE_LOG(LogTemp, Warning, TEXT("There is no equipped weapon to toggle the collision for."));
+-			return;
+-		}
++	AWarriorBaseWeapon* WeaponToToggle = GetCharacterCurrentEquippedWeapon();
+ 
+-		if (bShouldEnable)
+-		{
+-			WeaponToToggle->GetWeaponCollisionBox()->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+-			//Debug::Print(FString::Printf(TEXT("Weapon collision enabled for the weapon: %s"), *WeaponToToggle->GetName()), FColor::Green);
+-		}
+-		else
+-		{
+-			WeaponToToggle->GetWeaponCollisionBox()->SetCollisionEnabled(ECollisionEnabled::NoCollision); 
++	if (!WeaponToToggle)
++	{
++		// 未装备武器却要求开关碰撞属于战斗流程错误：开发期提示，运行时降级为返回。
++		ensureMsgf(false, TEXT("There is no equipped weapon to toggle the collision for."));
++		return;
++	}
+ 
+-			OverlappedActors.Empty();
+-			//Debug::Print(FString::Printf(TEXT("Weapon collision disabled for the weapon: %s"), *WeaponToToggle->GetName()), FColor::Red);
+-		}
++	UBoxComponent* WeaponCollisionBox = WeaponToToggle->GetWeaponCollisionBox();
++
++	if (!WeaponCollisionBox)
++	{
++		ensureMsgf(false, TEXT("The weapon %s has no collision box to toggle."), *WeaponToToggle->GetName());
++		return;
++	}
++
++	if (bShouldEnable)
++	{
++		WeaponCollisionBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
++		//Debug::Print(FString::Printf(TEXT("Weapon collision enabled for the weapon: %s"), *WeaponToToggle->GetName()), FColor::Green);
++	}
++	else
++	{
++		WeaponCollisionBox->SetCollisionEnabled(ECollisionEnabled::NoCollision); 
++
++		OverlappedActors.Empty();
++		//Debug::Print(FString::Printf(TEXT("Weapon collision disabled for the weapon: %s"), *WeaponToToggle->GetName()), FColor::Red);
+ 	}
+ }
+ 
+diff --git a/Source/Udemy_Training/Private/GameplayAbility/EnemyGameplayAbility.cpp b/Source/Udemy_Training/Private/GameplayAbility/EnemyGameplayAbility.cpp
+index 60f292f..9800937 100644
+--- a/Source/Udemy_Training/Private/GameplayAbility/EnemyGameplayAbility.cpp
++++ b/Source/Udemy_Training/Private/GameplayAbility/EnemyGameplayAbility.cpp
+@@ -15,5 +15,7 @@ ABaseEnemyCharacter* UEnemyGameplayAbility::GetBaseEnemyCharacterFromActorInfo()
+ 
+ UEnemyCombatComponent* UEnemyGameplayAbility::GetEnemyCombatComponentFromActorInfo()
+ {
+-	return GetBaseEnemyCharacterFromActorInfo()->GetEnemyCombatComponent();	
++	ABaseEnemyCharacter* EnemyCharacter = GetBaseEnemyCharacterFromActorInfo();
++
++	return EnemyCharacter ? EnemyCharacter->GetEnemyCombatComponent() : nullptr;
+ }
+diff --git a/Source/Udemy_Training/Private/GameplayAbility/GEExecutionCalc_DamageTaken.cpp b/Source/Udemy_Training/Private/GameplayAbility/GEExecutionCalc_DamageTaken.cpp
+index 0b7ce87..1bb6521 100644
+--- a/Source/Udemy_Training/Private/GameplayAbility/GEExecutionCalc_DamageTaken.cpp
++++ b/Source/Udemy_Training/Private/GameplayAbility/GEExecutionCalc_DamageTaken.cpp
+@@ -110,7 +110,9 @@ void UGEExecutionCalc_DamageTaken::Execute_Implementation(const FGameplayEffectC
+ 	}
+ 
+ 	//Calculate FinalDamageDone
+-	const float FinalDamageDone = SourceAttackPower * BaseDamage / TargetDefensePower;
++	// TargetDefensePower 为 0 时避免除零（会得到 inf/NaN）：按 1 处理，等价于不做减伤。
++	const float SafeTargetDefensePower = TargetDefensePower > KINDA_SMALL_NUMBER ? TargetDefensePower : 1.f;
++	const float FinalDamageDone = SourceAttackPower * BaseDamage / SafeTargetDefensePower;
+ 	/*Debug::Print(TEXT("FinalDamageDone"), FinalDamageDone);*/
+ 
+ 	if (FinalDamageDone > 0.f)
+diff --git a/Source/Udemy_Training/Private/GameplayAbility/HeroGameplayAbility.cpp b/Source/Udemy_Training/Private/GameplayAbility/HeroGameplayAbility.cpp
+index c60bbba..cebfc89 100644
+--- a/Source/Udemy_Training/Private/GameplayAbility/HeroGameplayAbility.cpp
++++ b/Source/Udemy_Training/Private/GameplayAbility/HeroGameplayAbility.cpp
+@@ -35,14 +35,28 @@ UHeroCombatComponent* UHeroGameplayAbility::GetHeroCombatComponentFromActorInfo(
+ 
+ FGameplayEffectSpecHandle UHeroGameplayAbility::MakeHeroDamageEffectSpecHandle(TSubclassOf<UGameplayEffect> EffectClass, float InWeaponBaseDamage, FGameplayTag InCurrentAttackTypeTag, int32 InUsedComboCount)
+ {
+-	check(EffectClass);
++	UBaseAbilitySystemComponent* SourceASC = GetBaseAbilitySystemComponentFromActorInfo();
+ 
+-	FGameplayEffectContextHandle ContextHandle = GetBaseAbilitySystemComponentFromActorInfo()->MakeEffectContext();
++	// 蓝图侧漏配 EffectClass 或 ASC 尚未初始化属于内容配置错误：
++	// 返回无效 handle，由 BP_ApplyEffectSpecHandleToTarget 走 Failed 分支，而不是断言崩溃。
++	if (!EffectClass || !SourceASC)
++	{
++		ensureMsgf(EffectClass && SourceASC, TEXT("%s could not make a damage effect spec handle (EffectClass: %s, ASC: %s)."),
++			*GetNameSafe(this), *GetNameSafe(EffectClass), *GetNameSafe(SourceASC));
++		return FGameplayEffectSpecHandle();
++	}
++
++	FGameplayEffectContextHandle ContextHandle = SourceASC->MakeEffectContext();
+ 	ContextHandle.SetAbility(this);
+ 	ContextHandle.AddSourceObject(GetAvatarActorFromActorInfo());
+ 	ContextHandle.AddInstigator(GetAvatarActorFromActorInfo(),GetAvatarActorFromActorInfo());
+ 
+-	FGameplayEffectSpecHandle EffectSpecHandle = GetBaseAbilitySystemComponentFromActorInfo()->MakeOutgoingSpec(EffectClass, GetAbilityLevel(),ContextHandle);
++	FGameplayEffectSpecHandle EffectSpecHandle = SourceASC->MakeOutgoingSpec(EffectClass, GetAbilityLevel(),ContextHandle);
++
++	if (!EffectSpecHandle.IsValid())
++	{
++		return FGameplayEffectSpecHandle();
++	}
+ 
+ 	EffectSpecHandle.Data->SetSetByCallerMagnitude(WarriorGameplayTags::Shared_SetByCaller_BaseDamage, InWeaponBaseDamage);
+ 
+diff --git a/Source/Udemy_Training/Private/HeroGameBase/WarriorAIController.cpp b/Source/Udemy_Training/Private/HeroGameBase/WarriorAIController.cpp
+index 4b9cac8..d1f3a2f 100644
+--- a/Source/Udemy_Training/Private/HeroGameBase/WarriorAIController.cpp
++++ b/Source/Udemy_Training/Private/HeroGameBase/WarriorAIController.cpp
+@@ -10,7 +10,7 @@
+ #include "Perception/AISenseConfig_Sight.h"
+ 
+ AWarriorAIController::AWarriorAIController(const FObjectInitializer& ObjectInitializer)
+-	: Super(ObjectInitializer.SetDefaultSubobjectClass<UCrowdFollowingComponent>("CrowdFollowingComponent"))
++	: Super(ObjectInitializer.SetDefaultSubobjectClass<UCrowdFollowingComponent>("PathFollowingComponent"))
+ {
+ 	if (UCrowdFollowingComponent* CrowdComp = Cast<UCrowdFollowingComponent>(GetPathFollowingComponent()))
+ 	{
+@@ -22,7 +22,8 @@ AWarriorAIController::AWarriorAIController(const FObjectInitializer& ObjectIniti
+ 	AISenseConfig_SIght->DetectionByAffiliation.bDetectFriendlies = false;
+ 	AISenseConfig_SIght->DetectionByAffiliation.bDetectNeutrals = false;
+ 	AISenseConfig_SIght->SightRadius = 5000.0f;
+-	AISenseConfig_SIght->LoseSightRadius = 0.f;
++	// 丢失视野半径必须大于视野半径，否则 AI 会立刻丢失目标（0 表示从未真正失去视线）。
++	AISenseConfig_SIght->LoseSightRadius = 6000.0f;
+ 	AISenseConfig_SIght->PeripheralVisionAngleDegrees = 360.0f;
+ 
+ 	EnemyPerceptionComponent = CreateDefaultSubobject<UAIPerceptionComponent>("EnemyPerceptionComponent");
+@@ -35,11 +36,12 @@ AWarriorAIController::AWarriorAIController(const FObjectInitializer& ObjectIniti
+ 
+ ETeamAttitude::Type AWarriorAIController::GetTeamAttitudeTowards(const AActor& Other) const
+ {
++	// 非 Pawn 目标（可破坏物、道具等）没有队伍归属，沿用原逻辑落到 Friendly 兜底，避免空解引用。
+ 	const APawn* PawnToCheck = Cast<const APawn>(&Other);
+ 
+ 	if (!PawnToCheck)
+ 	{
+-		return ETeamAttitude::Neutral;
++		return ETeamAttitude::Friendly;
+ 	}
+ 
+ 	const IGenericTeamAgentInterface* OtherTeamAgent = Cast<const IGenericTeamAgentInterface>(PawnToCheck->GetController());
+@@ -54,11 +56,26 @@ ETeamAttitude::Type AWarriorAIController::GetTeamAttitudeTowards(const AActor& O
+ 
+ void AWarriorAIController::OnEnemyPerceptionUpdated(AActor* Actor, FAIStimulus Stimulus)
+ {
+-	if (Stimulus.WasSuccessfullySensed() && Actor)
++	if (!Actor)
+ 	{
+-		if (UBlackboardComponent* BlackboardComponent = GetBlackboardComponent())
+-		{
+-			BlackboardComponent->SetValueAsObject(FName("TargetActor"),Actor);
+-		}
++		return;
++	}
++
++	UBlackboardComponent* BlackboardComponent = GetBlackboardComponent();
++
++	if (!BlackboardComponent)
++	{
++		return;
++	}
++
++	if (Stimulus.WasSuccessfullySensed())
++	{
++		BlackboardComponent->SetValueAsObject(FName("TargetActor"), Actor);
++	}
++	// LoseSightRadius 生效后会收到失焦回调：只有当前目标就是该 Actor 时才清空，
++	// 避免 AI 一直追一个已经看不见的目标。
++	else if (BlackboardComponent->GetValueAsObject(FName("TargetActor")) == Actor)
++	{
++		BlackboardComponent->ClearValue(FName("TargetActor"));
+ 	}
+ }
+diff --git a/Source/Udemy_Training/Private/WarriorBlueprintFunctionLibrary.cpp b/Source/Udemy_Training/Private/WarriorBlueprintFunctionLibrary.cpp
+index e079667..267d3ea 100644
+--- a/Source/Udemy_Training/Private/WarriorBlueprintFunctionLibrary.cpp
++++ b/Source/Udemy_Training/Private/WarriorBlueprintFunctionLibrary.cpp
+@@ -21,6 +21,8 @@ void UWarriorBlueprintFunctionLibrary::AddGameplayTagToActorIfNone(AActor* InAct
+ 
+ 	if (!ASC)
+ 	{
++		// 有属性集却没有 Warrior 的 ASC 属于配置错误；运行时降级为上屏/日志提示而不是静默丢弃标签。
++		ensureMsgf(false, TEXT("Could not get a UBaseAbilitySystemComponent from %s, tag %s is not added."), *GetNameSafe(InActor), *TagToAdd.ToString());
+ 		return;
+ 	}
+ 
+@@ -36,6 +38,7 @@ void UWarriorBlueprintFunctionLibrary::RemoveGameplayTagFromActorIfFound(AActor*
+ 
+ 	if (!ASC)
+ 	{
++		ensureMsgf(false, TEXT("Could not get a UBaseAbilitySystemComponent from %s, tag %s is not removed."), *GetNameSafe(InActor), *TagToRemove.ToString());
+ 		return;
+ 	}
+ 
+@@ -64,7 +67,10 @@ void UWarriorBlueprintFunctionLibrary::BP_DoesActorHaveTag(AActor* InActor, FGam
+ 
+ UPawnCombatComponent* UWarriorBlueprintFunctionLibrary::NativeGetPawnCombatComponentFromActor(AActor* InActor)
+ {
+-	check(InActor);
++	if (!InActor)
++	{
++		return nullptr;
++	}
+ 
+ 	if (IPawnCombatInterface* PawnCombatInterface = Cast<IPawnCombatInterface>(InActor))
+ 	{
+diff --git a/Source/Udemy_Training/Private/Widgets/WarriorWidgetBase.cpp b/Source/Udemy_Training/Private/Widgets/WarriorWidgetBase.cpp
+index bd0c949..17e2479 100644
+--- a/Source/Udemy_Training/Private/Widgets/WarriorWidgetBase.cpp
++++ b/Source/Udemy_Training/Private/Widgets/WarriorWidgetBase.cpp
+@@ -26,7 +26,12 @@ void UWarriorWidgetBase::InitEnemyCreateWidget(AActor* OwningEnemyActor)
+ 	{
+ 		UEnemyUIComponent* EnemyUIComponent = PawnUIInterface->GetEnemyUIComponent();
+ 
+-		checkf(EnemyUIComponent, TEXT("Failed to extract an EnemyUIComponent from %s"), *OwningEnemyActor->GetActorNameOrLabel());
++		if (!EnemyUIComponent)
++		{
++			// 内容配置错误（给非敌人 Actor 创建了敌人血条）：开发期提示，运行时跳过初始化。
++			ensureMsgf(false, TEXT("Failed to extract an EnemyUIComponent from %s"), *GetNameSafe(OwningEnemyActor));
++			return;
++		}
+ 
+ 		BP_OnOwningEnemyUIComponentInitialized(EnemyUIComponent);
+ 	}
+diff --git a/Source/Udemy_Training/Public/BaseAttributeSet.h b/Source/Udemy_Training/Public/BaseAttributeSet.h
+index 09b4a31..f8f74c8 100644
+--- a/Source/Udemy_Training/Public/BaseAttributeSet.h
++++ b/Source/Udemy_Training/Public/BaseAttributeSet.h
+@@ -7,10 +7,10 @@
+ #include "CoreMinimal.h"
+ #include "AbilitySystemComponent.h"
+ #include "AttributeSet.h"
+-#include "Net/UnrealNetwork.h"
+ #include "BaseAttributeSet.generated.h"
+ 
+ class IPawnUIInterface;
++class UPawnUIComponent;
+ 
+ #define ATTRIBUTE_ACCESSORS(ClassName, PropertyName) \
+ GAMEPLAYATTRIBUTE_PROPERTY_GETTER(ClassName, PropertyName) \
+@@ -35,6 +35,20 @@ public:
+ 	// replicated sub object, so the attributes only need to declare themselves here.
+ 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+ 
++	// 复制回调只在客户端执行：服务端刷新 UI 走 PostGameplayEffectExecute，
++	// 客户端没有 PostGameplayEffectExecute，必须在这里复用现有的 UI 委托补广播。
++	UFUNCTION()
++	void OnRep_CurrentHealth(const FGameplayAttributeData& OldValue);
++
++	UFUNCTION()
++	void OnRep_MaxHealth(const FGameplayAttributeData& OldValue);
++
++	UFUNCTION()
++	void OnRep_CurrentRage(const FGameplayAttributeData& OldValue);
++
++	UFUNCTION()
++	void OnRep_MaxRage(const FGameplayAttributeData& OldValue);
++
+ 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Health")
+ 	FGameplayAttributeData CurrentHealth;
+ 	ATTRIBUTE_ACCESSORS(UBaseAttributeSet, CurrentHealth)
+@@ -66,5 +80,11 @@ public:
+ 	ATTRIBUTE_ACCESSORS(UBaseAttributeSet, DamageTaken)
+ 
+ private:
++	// 惰性解析并缓存 Avatar 上的 UI 接口，供服务端（PostGameplayEffectExecute）与客户端（OnRep_*）共用。
++	IPawnUIInterface* GetCachedPawnUIInterface();
++
++	void BroadcastHealthChanged();
++	void BroadcastRageChanged();
++
+ 	TWeakInterfacePtr<IPawnUIInterface> CachedPawnUIInterface;
+ };
+diff --git a/Source/Udemy_Training/Public/BaseHeroCharacter.h b/Source/Udemy_Training/Public/BaseHeroCharacter.h
+index 0477270..1ce946c 100644
+--- a/Source/Udemy_Training/Public/BaseHeroCharacter.h
++++ b/Source/Udemy_Training/Public/BaseHeroCharacter.h
+@@ -18,6 +18,7 @@ class UDataAsset_StartUpDataBase;
+ struct FInputActionValue;
+ class UHeroCombatComponent;
+ class UHeroUIComponent;
++class AWarriorBaseWeapon;
+ 
+ //BaseHeroCharacter class to provide based hero functionality for all hero characters in the game.
+ //Include Camera, Movement and Combat components, provide input data asset for input configuration.
+@@ -46,6 +47,7 @@ protected:
+ 
+ 	//~ Begin APawn Interface.
+ 	virtual void PossessedBy(AController* NewController) override;
++	virtual void UnPossessed() override;
+ 	//~ End APawn Interface.
+ 	
+ 	//~ For binding input mapping context and input actions in it.
+@@ -54,9 +56,6 @@ protected:
+ 	//~ Function to call back when game start.
+ 	virtual void BeginPlay() override;
+ 
+-	//~ Tick 每帧校正自由视角状态并刷新朝向模式。
+-	virtual void Tick(float DeltaTime) override;
+-
+ #pragma region Components
+ 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera", meta = (AllowPrivateAccess = "true"))
+ 	TObjectPtr<UCameraComponent> FollowCamera;
+@@ -91,16 +90,20 @@ protected:
+ 	
+ #pragma endregion
+ 
+-	// 自由视角状态切换。两个函数都是幂等的，输入事件和 Tick 兜底都可以驱动。
++	// 自由视角状态切换，由输入事件驱动，均为幂等实现。
+ 	void EnterFreeLook();
+ 	void ExitFreeLook();
+ 
+ 	// 按当前状态刷新朝向模式：持斧且未自由视角 => 角色平滑跟随镜头；其余保持原有行为。
++	// 只在武器变化、自由视角切换时调用，不再每帧调用。
+ 	void ApplyFacingMode();
+ 
+ 	// 当前是否持有武器（由战斗组件记录）。
+ 	bool HasEquippedWeapon() const;
+ 
++	// 战斗组件的装备武器变化回调，用于刷新朝向模式。
++	void HandleCurrentEquippedWeaponChanged(AWarriorBaseWeapon* NewWeapon, AWarriorBaseWeapon* OldWeapon);
++
+ public:
+ 	//Getters for HeroCombatComponent.
+ 	FORCEINLINE UHeroCombatComponent* GetHeroCombatComponent() const { return HeroCombatComponent; }
+diff --git a/Source/Udemy_Training/Public/Combat/PawnCombatComponent.h b/Source/Udemy_Training/Public/Combat/PawnCombatComponent.h
+index 20aaa6a..df585c9 100644
+--- a/Source/Udemy_Training/Public/Combat/PawnCombatComponent.h
++++ b/Source/Udemy_Training/Public/Combat/PawnCombatComponent.h
+@@ -12,6 +12,10 @@
+ 
+ class AWarriorBaseWeapon;
+ 
++// 当前装备武器发生变化时广播：NewWeapon 为新装备的武器，OldWeapon 为被替换或卸下的武器。
++// 外部对象（例如英雄角色的朝向模式）订阅该事件即可，不需要在 Tick 里逐帧查询。
++DECLARE_MULTICAST_DELEGATE_TwoParams(FOnCurrentEquippedWeaponChanged, AWarriorBaseWeapon* /*NewWeapon*/, AWarriorBaseWeapon* /*OldWeapon*/);
++
+ UENUM(BlueprintType)
+ enum class EToggleDamageType : uint8
+ {
+@@ -38,12 +42,19 @@ public:
+ 	AWarriorBaseWeapon* GetCharacterCarriedWeaponByTag(FGameplayTag InWeaponTagToGet) const;
+ 
+ 	//Define a current equipped weapon tag and below function to get current equipped weapon from CharacterCarriedWeaponMap
+-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Warrior|Combat")
++	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Warrior|Combat")
+ 	FGameplayTag CurrentEquippedWeaponTag;
+ 
+ 	UFUNCTION(BlueprintCallable, Category = "Warrior|Combat")
+ 	AWarriorBaseWeapon* GetCharacterCurrentEquippedWeapon() const;
+-	//Define a current equipped weapon tag and below function to get current equipped weapon from CharacterCarriedWeaponMap
++
++	//统一的装备武器入口：写入 CurrentEquippedWeaponTag 并广播 OnCurrentEquippedWeaponChanged。
++	//蓝图侧也必须走这个函数，直接写属性不会触发通知。
++	UFUNCTION(BlueprintCallable, Category = "Warrior|Combat")
++	void SetCurrentEquippedWeaponTag(FGameplayTag InWeaponTag);
++
++	//当前装备武器变化事件，替代逐帧轮询。
++	FOnCurrentEquippedWeaponChanged OnCurrentEquippedWeaponChanged;
+ 
+ 	//Toggle weapon collision
+ 	UFUNCTION(BlueprintCallable, Category = "Warrior|Combat")
+diff --git a/Source/Udemy_Training/Udemy_Training.Build.cs b/Source/Udemy_Training/Udemy_Training.Build.cs
+index 1783341..41acaaa 100644
+--- a/Source/Udemy_Training/Udemy_Training.Build.cs
++++ b/Source/Udemy_Training/Udemy_Training.Build.cs
+@@ -8,7 +8,7 @@ public class Udemy_Training : ModuleRules
+ 	{
+ 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+ 	
+-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "GameplayTags", "EnhancedInput", "GameplayTasks", "GameplayAbilities", "AIModule" });
++		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "GameplayTags", "EnhancedInput", "GameplayTasks", "GameplayAbilities", "AIModule", "UMG" });
+ 
+ 		PrivateDependencyModuleNames.AddRange(new string[] {  });
+ 
