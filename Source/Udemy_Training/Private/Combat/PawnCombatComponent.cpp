@@ -7,8 +7,17 @@
 
 void UPawnCombatComponent::RegisterSpawnedWeapon(FGameplayTag InWeaponTagToRegister, AWarriorBaseWeapon* InWeaponToRegister, bool bRegisterAsEquippedWeapon)
 {
-	checkf(!CharacterCarriedWeaponMap.Contains(InWeaponTagToRegister), TEXT("Weapon with the same tag: %s already registered!"), *InWeaponTagToRegister.ToString());
-	checkf(InWeaponToRegister, TEXT("WeaponTag: %s to register is nullptr!"), *InWeaponTagToRegister.ToString());
+	if (!InWeaponToRegister)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("WeaponTag: %s to register is nullptr!"), *InWeaponTagToRegister.ToString());
+		return;
+	}
+
+	if (CharacterCarriedWeaponMap.Contains(InWeaponTagToRegister))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Weapon with the same tag: %s is already registered, the new weapon is ignored."), *InWeaponTagToRegister.ToString());
+		return;
+	}
 
 	//Register weapon as carried weapon
 	CharacterCarriedWeaponMap.Emplace(InWeaponTagToRegister, InWeaponToRegister);
@@ -20,7 +29,6 @@ void UPawnCombatComponent::RegisterSpawnedWeapon(FGameplayTag InWeaponTagToRegis
 	{
 		CurrentEquippedWeaponTag = InWeaponTagToRegister;
 	}
-	
 }
 
 AWarriorBaseWeapon* UPawnCombatComponent::GetCharacterCarriedWeaponByTag(const FGameplayTag InWeaponTagToGet) const
@@ -52,7 +60,11 @@ void UPawnCombatComponent::ToggleWeaponCollision(bool bShouldEnable, EToggleDama
 	{
 		AWarriorBaseWeapon* WeaponToToggle = GetCharacterCurrentEquippedWeapon();
 
-		check(WeaponToToggle);
+		if (!WeaponToToggle)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("There is no equipped weapon to toggle the collision for."));
+			return;
+		}
 
 		if (bShouldEnable)
 		{
@@ -67,7 +79,6 @@ void UPawnCombatComponent::ToggleWeaponCollision(bool bShouldEnable, EToggleDama
 			//Debug::Print(FString::Printf(TEXT("Weapon collision disabled for the weapon: %s"), *WeaponToToggle->GetName()), FColor::Red);
 		}
 	}
-	
 }
 
 void UPawnCombatComponent::OnHitTargetActor(AActor* HitActor)

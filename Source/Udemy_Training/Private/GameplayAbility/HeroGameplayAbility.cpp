@@ -21,14 +21,16 @@ AHeroPlayerController* UHeroGameplayAbility::GetHeroPlayerControllerFromActorInf
 {
 	if (!CachedHeroPlayerController.IsValid())
 	{
-		CachedHeroPlayerController = CastChecked<AHeroPlayerController>(CurrentActorInfo->PlayerController);
+		CachedHeroPlayerController = CurrentActorInfo ? Cast<AHeroPlayerController>(CurrentActorInfo->PlayerController) : nullptr;
 	}
 	return CachedHeroPlayerController.IsValid() ? CachedHeroPlayerController.Get() : nullptr;
 }
 
 UHeroCombatComponent* UHeroGameplayAbility::GetHeroCombatComponentFromActorInfo()
 {
-	return GetHeroCharacterFromActorInfo()->GetHeroCombatComponent();
+	ABaseHeroCharacter* HeroCharacter = GetHeroCharacterFromActorInfo();
+
+	return HeroCharacter ? HeroCharacter->GetHeroCombatComponent() : nullptr;
 }
 
 FGameplayEffectSpecHandle UHeroGameplayAbility::MakeHeroDamageEffectSpecHandle(TSubclassOf<UGameplayEffect> EffectClass, float InWeaponBaseDamage, FGameplayTag InCurrentAttackTypeTag, int32 InUsedComboCount)

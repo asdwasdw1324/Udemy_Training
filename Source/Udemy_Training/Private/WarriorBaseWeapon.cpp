@@ -27,7 +27,11 @@ void AWarriorBaseWeapon::OnCollisionBoxBeginOverlap(UPrimitiveComponent* Overlap
 {
 	APawn* WeaponOwningPawn = GetInstigator<APawn>();
 
-	checkf(WeaponOwningPawn, TEXT("The WeaponOwningPawn for the weapon: %s is nullptr"), *GetName());
+	if (!WeaponOwningPawn)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("The WeaponOwningPawn for the weapon: %s is nullptr"), *GetName());
+		return;
+	}
 
 	if (APawn* HitPawn = Cast<APawn>(OtherActor))
 	{
@@ -43,7 +47,11 @@ void AWarriorBaseWeapon::OnCollisionBoxEndOverlap(UPrimitiveComponent* Overlappe
 {
 	APawn* WeaponOwningPawn = GetInstigator<APawn>();
 
-	checkf(WeaponOwningPawn, TEXT("The WeaponOwningPawn for the weapon: %s is nullptr"), *GetName());
+	if (!WeaponOwningPawn)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("The WeaponOwningPawn for the weapon: %s is nullptr"), *GetName());
+		return;
+	}
 
 	if (APawn* HitPawn = Cast<APawn>(OtherActor))
 	{

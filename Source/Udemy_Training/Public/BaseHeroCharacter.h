@@ -49,10 +49,13 @@ protected:
 	//~ End APawn Interface.
 	
 	//~ For binding input mapping context and input actions in it.
-	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;;
+	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	
 	//~ Function to call back when game start.
 	virtual void BeginPlay() override;
+
+	//~ Tick 每帧校正自由视角状态并刷新朝向模式。
+	virtual void Tick(float DeltaTime) override;
 
 #pragma region Components
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera", meta = (AllowPrivateAccess = "true"))
@@ -87,6 +90,16 @@ protected:
 	void Input_AbilityInputReleased(FGameplayTag InInputTag);
 	
 #pragma endregion
+
+	// 自由视角状态切换。两个函数都是幂等的，输入事件和 Tick 兜底都可以驱动。
+	void EnterFreeLook();
+	void ExitFreeLook();
+
+	// 按当前状态刷新朝向模式：持斧且未自由视角 => 角色平滑跟随镜头；其余保持原有行为。
+	void ApplyFacingMode();
+
+	// 当前是否持有武器（由战斗组件记录）。
+	bool HasEquippedWeapon() const;
 
 public:
 	//Getters for HeroCombatComponent.

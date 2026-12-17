@@ -6,7 +6,6 @@
 
 UInputAction* UDataAsset_InputConfig::FindNativeInputActionByTag(const FGameplayTag& InputTag, bool bLogNotFound) const
 {
-
 	for (const auto& NativeInputAction : NativeInputActions)
 	{
 		if (NativeInputAction.IsValid() && NativeInputAction.InputTag == InputTag)
@@ -14,8 +13,12 @@ UInputAction* UDataAsset_InputConfig::FindNativeInputActionByTag(const FGameplay
 			return NativeInputAction.InputAction;
 		}
 	}
-	
-	bLogNotFound = true;
+
+	if (bLogNotFound)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Could not find a native input action bound to the input tag: %s"), *InputTag.ToString());
+	}
+
 	return nullptr;
 }
 

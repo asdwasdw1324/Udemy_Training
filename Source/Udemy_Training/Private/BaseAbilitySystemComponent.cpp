@@ -56,7 +56,7 @@ void UBaseAbilitySystemComponent::RemovedGrantedHeroWeaponAbilities(TArray<FGame
 		{
 			ClearAbility(SpecHandle);
 		}
-
-		InSpecHandlesToRemove.Empty();
 	}
+
+	InSpecHandlesToRemove.Empty();
 }

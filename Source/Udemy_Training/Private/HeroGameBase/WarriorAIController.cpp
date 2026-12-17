@@ -37,6 +37,11 @@ ETeamAttitude::Type AWarriorAIController::GetTeamAttitudeTowards(const AActor& O
 {
 	const APawn* PawnToCheck = Cast<const APawn>(&Other);
 
+	if (!PawnToCheck)
+	{
+		return ETeamAttitude::Neutral;
+	}
+
 	const IGenericTeamAgentInterface* OtherTeamAgent = Cast<const IGenericTeamAgentInterface>(PawnToCheck->GetController());
 
 	if (OtherTeamAgent && OtherTeamAgent->GetGenericTeamId() != GetGenericTeamId())

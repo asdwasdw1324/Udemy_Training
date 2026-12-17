@@ -38,24 +38,30 @@ void UBaseGameplayAbility::EndAbility(const FGameplayAbilitySpecHandle Handle, c
 
 UPawnCombatComponent* UBaseGameplayAbility::GetPawnCombatComponentFromActorInfo() const
 {
-	return GetAvatarActorFromActorInfo()->FindComponentByClass<UPawnCombatComponent>();
-	
+	AActor* AvatarActor = GetAvatarActorFromActorInfo();
+
+	return AvatarActor ? AvatarActor->FindComponentByClass<UPawnCombatComponent>() : nullptr;
 }
 
 
 UBaseAbilitySystemComponent* UBaseGameplayAbility::GetBaseAbilitySystemComponentFromActorInfo() const
 {
-	return Cast<UBaseAbilitySystemComponent>(CurrentActorInfo->AbilitySystemComponent);
+	return CurrentActorInfo ? Cast<UBaseAbilitySystemComponent>(CurrentActorInfo->AbilitySystemComponent) : nullptr;
 }
 
 FActiveGameplayEffectHandle UBaseGameplayAbility::NativeApplyEffectSpecHandleToTarget(AActor* TargetActor, const FGameplayEffectSpecHandle& InSpecHandle)
 {
-
 	UAbilitySystemComponent* TargetAsc = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(TargetActor);
+	UBaseAbilitySystemComponent* SourceAsc = GetBaseAbilitySystemComponentFromActorInfo();
 
-	check(TargetAsc && InSpecHandle.IsValid());
-	
-	return GetBaseAbilitySystemComponentFromActorInfo()->ApplyGameplayEffectSpecToTarget(*InSpecHandle.Data, TargetAsc);
+	// The blueprint facing version reports the outcome through its success type,
+	// so an invalid input must not take the whole game down with an assertion.
+	if (!TargetAsc || !SourceAsc || !InSpecHandle.IsValid())
+	{
+		return FActiveGameplayEffectHandle();
+	}
+
+	return SourceAsc->ApplyGameplayEffectSpecToTarget(*InSpecHandle.Data, TargetAsc);
 }
 
 FActiveGameplayEffectHandle UBaseGameplayAbility::BP_ApplyEffectSpecHandleToTarget(AActor* TargetActor, const FGameplayEffectSpecHandle& InSpecHandle, EWarriorSuccessType& OutSuccessType)

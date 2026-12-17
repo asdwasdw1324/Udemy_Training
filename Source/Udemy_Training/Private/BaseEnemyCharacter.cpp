@@ -57,19 +57,29 @@ void ABaseEnemyCharacter::InitialEnemyStartUpData()
 		return;
 	}
 
+	// The enemy can be destroyed while the startup data is still loading, so the
+	// callback must not dereference a raw this pointer.
+	TWeakObjectPtr<ABaseEnemyCharacter> WeakThis(this);
+
 	UAssetManager::GetStreamableManager().RequestAsyncLoad(
 		CharacterStartUpData.ToSoftObjectPath(),
 		FStreamableDelegate::CreateLambda(
-			[this]()
+			[WeakThis]()
 			{
-				if (UDataAsset_StartUpDataBase* LoadedData = CharacterStartUpData.Get())
+				ABaseEnemyCharacter* EnemyCharacter = WeakThis.Get();
+
+				if (!EnemyCharacter)
 				{
-					LoadedData->GiveToAbilitySystemComponent(CharacterBaseAbilitySystemComponent, 1);
+					return;
+				}
+
+				if (UDataAsset_StartUpDataBase* LoadedData = EnemyCharacter->CharacterStartUpData.Get())
+				{
+					LoadedData->GiveToAbilitySystemComponent(EnemyCharacter->CharacterBaseAbilitySystemComponent, 1);
 
 					Debug::Print(TEXT("Enemy StartUpData Loaded"), FColor::Green);
 				}
 			}
-			)
-		);
-		
+		)
+	);
 }

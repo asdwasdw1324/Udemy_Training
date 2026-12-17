@@ -15,6 +15,8 @@
 #include "Combat/HeroCombatComponent.h"
 #include "UI/HeroUIComponent.h"
 #include "TimerManager.h"
+#include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
 
 
 ABaseHeroCharacter::ABaseHeroCharacter()
@@ -26,6 +28,10 @@ ABaseHeroCharacter::ABaseHeroCharacter()
 	bUseControllerRotationRoll = false;
 
 	bIsFreeLooking = false;
+
+	// ABaseCharacter 关闭了 Tick；自由视角的兜底校验和朝向模式刷新都需要它，所以在英雄类里打开。
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = true;
 
 	// Configure character movement
 	HeroMovementComponent = GetCharacterMovement();
@@ -99,18 +105,38 @@ void ABaseHeroCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
 	
-	checkf(InputConfigDataAsset, TEXT("InputConfigDataAsset is nullptr to bind native input action"));
-
-	//Binding mapping context to local player
-	ULocalPlayer* LocalPlayer = GetController<APlayerController>()->GetLocalPlayer();
-	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(LocalPlayer))
+	if (!InputConfigDataAsset)
 	{
-		Subsystem->AddMappingContext(InputConfigDataAsset->DefaultWarriorMappingContext, 0);
+		UE_LOG(LogTemp, Error, TEXT("%s has no InputConfigDataAsset assigned, input bindings are skipped."), *GetName());
+		return;
 	}
 
 	// Binding input actions to customized base hero input component
-	UBaseHeroEnhancedInputComponent* BaseHeroEnhancedInputComponent = CastChecked<UBaseHeroEnhancedInputComponent>(PlayerInputComponent);
-	
+	UBaseHeroEnhancedInputComponent* BaseHeroEnhancedInputComponent = Cast<UBaseHeroEnhancedInputComponent>(PlayerInputComponent);
+	if (!BaseHeroEnhancedInputComponent)
+	{
+		UE_LOG(LogTemp, Error, TEXT("%s requires a UBaseHeroEnhancedInputComponent, check DefaultInputComponentClass in the project settings."), *GetName());
+		return;
+	}
+
+	//Binding mapping context to local player
+	APlayerController* PlayerController = GetController<APlayerController>();
+	ULocalPlayer* LocalPlayer = PlayerController ? PlayerController->GetLocalPlayer() : nullptr;
+	if (LocalPlayer)
+	{
+		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(LocalPlayer))
+		{
+			if (InputConfigDataAsset->DefaultWarriorMappingContext)
+			{
+				Subsystem->AddMappingContext(InputConfigDataAsset->DefaultWarriorMappingContext, 0);
+			}
+			else
+			{
+				UE_LOG(LogTemp, Warning, TEXT("%s has no DefaultWarriorMappingContext in its input config data asset."), *GetName());
+			}
+		}
+	}
+
 	BaseHeroEnhancedInputComponent->BindNativeInputAction(InputConfigDataAsset, WarriorGameplayTags::InputTag_Move, ETriggerEvent::Triggered, this, &ABaseHeroCharacter::Input_Move);
 	BaseHeroEnhancedInputComponent->BindNativeInputAction(InputConfigDataAsset, WarriorGameplayTags::InputTag_Look, ETriggerEvent::Triggered, this, &ABaseHeroCharacter::Input_Look);
 	BaseHeroEnhancedInputComponent->BindNativeInputAction(InputConfigDataAsset, WarriorGameplayTags::InputTag_Jump, ETriggerEvent::Started, this, &ACharacter::Jump);
@@ -118,12 +144,39 @@ void ABaseHeroCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 	BaseHeroEnhancedInputComponent->BindNativeInputAction(InputConfigDataAsset, WarriorGameplayTags::InputTag_FreeLook, ETriggerEvent::Started,  this, &ABaseHeroCharacter::Input_FreeLookStarted);
 	BaseHeroEnhancedInputComponent->BindNativeInputAction(InputConfigDataAsset, WarriorGameplayTags::InputTag_FreeLook, ETriggerEvent::Completed, this, &ABaseHeroCharacter::Input_FreeLookEnded);
 	BaseHeroEnhancedInputComponent->BindAbilityInputAction(InputConfigDataAsset, this, &ThisClass::Input_AbilityInputPressed, &ABaseHeroCharacter::Input_AbilityInputReleased);
-
 }
 
 void ABaseHeroCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+	
+	ApplyFacingMode();
+}
+
+void ABaseHeroCharacter::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	
+	// 兜底：以按键真值为准校正 bIsFreeLooking。
+	// Completed 事件可能丢失（切换映射上下文、输入被屏蔽、重新 possess），
+	// 一旦丢失角色会永久停在自由视角状态，再也不转身。
+	if (const APlayerController* PlayerController = GetController<APlayerController>())
+	{
+		// 这里读的是 LeftControl 本体；如果以后把自由视角改绑到别的键，这里要同步修改。
+		const bool bFreeLookKeyDown = PlayerController->IsInputKeyDown(EKeys::LeftControl);
+		
+		if (bFreeLookKeyDown && !bIsFreeLooking)
+		{
+			EnterFreeLook();
+		}
+		else if (!bFreeLookKeyDown && bIsFreeLooking)
+		{
+			ExitFreeLook();
+		}
+	}
+	
+	// 武器可能在技能里被装备或卸下，所以每帧刷新一次朝向模式。
+	ApplyFacingMode();
 }
 
 void ABaseHeroCharacter::Input_Move(const FInputActionValue& Value)
@@ -148,31 +201,15 @@ void ABaseHeroCharacter::Input_Move(const FInputActionValue& Value)
 		const FVector ForwardDirection = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
 		const FVector RightDirection   = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
 
-		// 先添加移动输入（始终以 RotationContext 为基准）
-		FVector DesiredMovement = FVector::ZeroVector;
+		// 移动输入始终以 RotationContext 为基准：锁定时是镜头朝向，自由视角时是按下那一刻的朝向。
+		// 自由视角期间角色身体不转（PUBG 行为），所以这里不再手动改角色朝向。
 		if (MovementVector.Y != 0.f)
 		{
-			DesiredMovement += ForwardDirection * MovementVector.Y;
 			AddMovementInput(ForwardDirection, MovementVector.Y);
 		}
 		if (MovementVector.X != 0.f)
 		{
-			DesiredMovement += RightDirection * MovementVector.X;
 			AddMovementInput(RightDirection, MovementVector.X);
-		}
-		
-		// 自由视角下手动让角色朝向移动方向（只在有输入时）
-		if (bIsFreeLooking && DesiredMovement.SizeSquared() > KINDA_SMALL_NUMBER)
-		{
-			const float DeltaTime = GetWorld() ? GetWorld()->GetDeltaSeconds() : (1.0f / 60.0f);
-			const float RotationInterpSpeed = 10.0f; // 可调，越大转向越快
-
-			FRotator CurrentRot = GetActorRotation();
-			FRotator TargetRot = DesiredMovement.Rotation();
-			FRotator NewRot = FMath::RInterpTo(CurrentRot, TargetRot, DeltaTime, RotationInterpSpeed);
-
-			// 仅插值并设置 yaw，保持 pitch/roll 不变
-			SetActorRotation(FRotator(CurrentRot.Pitch, NewRot.Yaw, CurrentRot.Roll));
 		}
 	}	
 }
@@ -194,31 +231,68 @@ void ABaseHeroCharacter::Input_Look(const FInputActionValue& Value)
 
 void ABaseHeroCharacter::Input_FreeLookStarted(const FInputActionValue& Value)
 {
-	bIsFreeLooking = true;
-	
-	// 自由视角时，角色不随 movement 朝向旋转
-	HeroMovementComponent->bOrientRotationToMovement = false;
-
-	// 记录当前的朝向，作为后续移动的基准
-	FreeLookMovementRotation = GetActorRotation();
+	EnterFreeLook();
 }
 
 void ABaseHeroCharacter::Input_FreeLookEnded(const FInputActionValue& Value)
 {
-	bIsFreeLooking = false;
+	ExitFreeLook();
+}
 
+void ABaseHeroCharacter::EnterFreeLook()
+{
+	if (bIsFreeLooking)
+	{
+		return;
+	}
+	
+	bIsFreeLooking = true;
+	
+	// 记录按下这一刻的镜头朝向：自由视角期间的移动基准和松开时的回正目标都用它，
+	// 这样 ControlRotation 不会从角色朝向读任何东西，转圈的闭环彻底断开。
+	FreeLookMovementRotation = Controller ? Controller->GetControlRotation() : GetActorRotation();
+	
+	ApplyFacingMode();
+}
+
+void ABaseHeroCharacter::ExitFreeLook()
+{
+	if (!bIsFreeLooking)
+	{
+		return;
+	}
+	
+	bIsFreeLooking = false;
+	
 	if (Controller)
 	{
-		// Reverted: immediately snap the controller rotation back to match the actor's yaw
-		FRotator CurrentControlRot = Controller->GetControlRotation();
-		FRotator TargetRot = FRotator(CurrentControlRot.Pitch, GetActorRotation().Yaw, CurrentControlRot.Roll);
-		Controller->SetControlRotation(TargetRot);
-		
-		HeroMovementComponent->bOrientRotationToMovement = true;
-		
-		bUseControllerRotationYaw = false;
-		
+		// PUBG 式回正：松开瞬间把镜头 yaw 对齐到按下那一刻的镜头朝向，pitch 保持不变。
+		const FRotator CurrentControlRot = Controller->GetControlRotation();
+		Controller->SetControlRotation(FRotator(CurrentControlRot.Pitch, FreeLookMovementRotation.Yaw, CurrentControlRot.Roll));
 	}
+	
+	ApplyFacingMode();
+}
+
+void ABaseHeroCharacter::ApplyFacingMode()
+{
+	if (!HeroMovementComponent)
+	{
+		return;
+	}
+	
+	// 自由视角：身体朝向冻结，既不跟镜头也不跟移动方向。
+	// 持斧且未自由视角：角色以 RotationRate 平滑跟随镜头，A/D 变成横移（PUBG 默认态）。
+	// 徒手且未自由视角：保持课程原有行为，角色转向移动方向。
+	const bool bHasWeapon = HasEquippedWeapon();
+	
+	HeroMovementComponent->bUseControllerDesiredRotation = bHasWeapon && !bIsFreeLooking;
+	HeroMovementComponent->bOrientRotationToMovement = !bHasWeapon && !bIsFreeLooking;
+}
+
+bool ABaseHeroCharacter::HasEquippedWeapon() const
+{
+	return HeroCombatComponent && HeroCombatComponent->GetCharacterCurrentEquippedWeapon() != nullptr;
 }
 
 void ABaseHeroCharacter::Input_AbilityInputPressed(FGameplayTag InInputTag)

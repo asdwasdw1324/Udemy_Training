@@ -6,15 +6,23 @@
 #include "Interfaces/PawnCombatInterface.h"
 
 UBaseAbilitySystemComponent* UWarriorBlueprintFunctionLibrary::NativeGetWarriorASCFromActor(AActor* InActor)
-{   
-	check(InActor);
+{
+	if (!InActor)
+	{
+		return nullptr;
+	}
 
-	return CastChecked<UBaseAbilitySystemComponent>(UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(InActor));
+	return Cast<UBaseAbilitySystemComponent>(UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(InActor));
 }
 
 void UWarriorBlueprintFunctionLibrary::AddGameplayTagToActorIfNone(AActor* InActor, FGameplayTag TagToAdd)
 {
 	UBaseAbilitySystemComponent* ASC = NativeGetWarriorASCFromActor(InActor);
+
+	if (!ASC)
+	{
+		return;
+	}
 
 	if (!ASC->HasMatchingGameplayTag(TagToAdd))
 	{
@@ -26,6 +34,11 @@ void UWarriorBlueprintFunctionLibrary::RemoveGameplayTagFromActorIfFound(AActor*
 {
 	UBaseAbilitySystemComponent* ASC = NativeGetWarriorASCFromActor(InActor);
 
+	if (!ASC)
+	{
+		return;
+	}
+
 	if (ASC->HasMatchingGameplayTag(TagToRemove))
 	{
 		ASC->RemoveLooseGameplayTag(TagToRemove);
@@ -35,6 +48,11 @@ void UWarriorBlueprintFunctionLibrary::RemoveGameplayTagFromActorIfFound(AActor*
 bool UWarriorBlueprintFunctionLibrary::NativeDoesActorHaveTag(AActor* InActor, FGameplayTag TagToCheck)
 {
 	UBaseAbilitySystemComponent* ASC = NativeGetWarriorASCFromActor(InActor);
+
+	if (!ASC)
+	{
+		return false;
+	}
 
 	return ASC->HasMatchingGameplayTag(TagToCheck);
 }

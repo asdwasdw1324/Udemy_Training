@@ -21,7 +21,18 @@ void UWarriorCharacterAnimInstance::NativeThreadSafeUpdateAnimation(float DeltaS
 		return;
 	}
 
-	GroundSpeed = OwningCharacter->GetVelocity().Size2D();
+	const FVector Velocity = OwningCharacter->GetVelocity();
+	
+	GroundSpeed = Velocity.Size2D();
+	
+	// 相对角色朝向的移动方向，范围 -180~180：0 = 正前，90 = 正右，180 = 正后。
+	// 约定与 UKismetAnimationLibrary::CalculateDirection 一致，可直接接 blendspace 的 Direction 轴。
+	Direction = 0.f;
+	if (GroundSpeed > KINDA_SMALL_NUMBER)
+	{
+		const FVector LocalVelocity = OwningCharacter->GetActorRotation().UnrotateVector(Velocity);
+		Direction = FMath::RadiansToDegrees(FMath::Atan2(LocalVelocity.Y, LocalVelocity.X));
+	}
 
 	bHasAcceleration = OwningMovementComponent->GetCurrentAcceleration().SizeSquared2D()>0.f;
 }

@@ -10,7 +10,7 @@ void UWarriorHeroAnimInstance::NativeInitializeAnimation()
 
 	if (OwningCharacter)
 	{
-		OwningHeroCharacter = Cast<ABaseHeroCharacter>(OwningHeroCharacter);
+		OwningHeroCharacter = Cast<ABaseHeroCharacter>(OwningCharacter);
 	}
 }
 

@@ -7,6 +7,7 @@
 #include "CoreMinimal.h"
 #include "AbilitySystemComponent.h"
 #include "AttributeSet.h"
+#include "Net/UnrealNetwork.h"
 #include "BaseAttributeSet.generated.h"
 
 class IPawnUIInterface;
@@ -30,30 +31,36 @@ public:
 
 	virtual void PostGameplayEffectExecute(const struct FGameplayEffectModCallbackData& Data) override;
 
-	UPROPERTY(BlueprintReadOnly, Category = "Health")
+	// The ability system component registers every UAttributeSet found under its owner as a
+	// replicated sub object, so the attributes only need to declare themselves here.
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Health")
 	FGameplayAttributeData CurrentHealth;
 	ATTRIBUTE_ACCESSORS(UBaseAttributeSet, CurrentHealth)
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 
-	UPROPERTY(BlueprintReadOnly, Category = "Health")
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Health")
 	FGameplayAttributeData MaxHealth;
 	ATTRIBUTE_ACCESSORS(UBaseAttributeSet, MaxHealth)
 
-	UPROPERTY(BlueprintReadOnly, Category = "Rage")
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Rage")
 	FGameplayAttributeData CurrentRage;
 	ATTRIBUTE_ACCESSORS(UBaseAttributeSet, CurrentRage)
 
-	UPROPERTY(BlueprintReadOnly, Category = "Rage")
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Rage")
 	FGameplayAttributeData MaxRage;
 	ATTRIBUTE_ACCESSORS(UBaseAttributeSet, MaxRage)
 
-	UPROPERTY(BlueprintReadOnly, Category = "Damage")
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Damage")
 	FGameplayAttributeData AttackPower;
 	ATTRIBUTE_ACCESSORS(UBaseAttributeSet, AttackPower)
 
-	UPROPERTY(BlueprintReadOnly, Category = "Damage")
+	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Damage")
 	FGameplayAttributeData DefensePower;
 	ATTRIBUTE_ACCESSORS(UBaseAttributeSet, DefensePower)
 
+	// Meta attribute: filled in by the damage execution calculation and consumed right away in
+	// PostGameplayEffectExecute, so it is deliberately not replicated.
 	UPROPERTY(BlueprintReadOnly, Category = "DamageTaken")
 	FGameplayAttributeData DamageTaken;
 	ATTRIBUTE_ACCESSORS(UBaseAttributeSet, DamageTaken)
