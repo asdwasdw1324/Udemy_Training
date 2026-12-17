@@ -215,3 +215,54 @@
    - 按住 Alt 期间移动基准是否稳定、方向是否与按下瞬间的镜头一致
    - 松开 Alt 镜头是否回到按下时的朝向、是否有可接受的瞬移感
 6. **提交前再确认一次契约**：`UDEMY_TRAINING_API` 与 `WarriorGameplayTags` 全量标签名在本次改动中**没有出现重命名**（我从总结与改动清单中未发现相关项，但这需要 diff 才能 100% 确认）。
+
+---
+
+## 11. 增补与修正（2026-12-17，基于实际 `Changes.diff`）
+
+> **本节结论优先于前文**。前文标 🟡 的"无法验证"项，凡在本节被复核的，以本节为准。
+
+### 11.1 已解除（前文标"无法验证"，现确认）
+
+| 项 | 结论 |
+|---|---|
+| `Direction` 是否 `UPROPERTY` | ✅ **是**：`UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly, Category="AnimData\|LocomotionData") float Direction;`（`WarriorCharacterAnimInstance.h`）。动画图 `GetDirection` 节点可正常取到，我上一轮列的最大静态阻塞点解除。计算实现也确认正确（`GroundSpeed > KINDA_SMALL_NUMBER` 才计算，避免 `atan2(0,0)`） |
+| `Direction` 符号约定 | ✅ 确认正确：`Atan2(LocalVelocity.Y, LocalVelocity.X)`，UE 中 +Y 为右 → +90=右，与其采样点 `-90=Left / +90=Right / +135=BwdRight` 一致；注释里"与 `UKismetAnimationLibrary::CalculateDirection` 一致"的说法也成立 |
+| `HasEquippedWeapon()` 实际实现 | ✅ 确认：`HeroCombatComponent && GetCharacterCurrentEquippedWeapon() != nullptr`；`RegisterSpawnedWeapon` 里 `bRegisterAsEquippedWeapon` 的逻辑**完全未被 diff 触碰** → 前文 R2 不是"被消除"，而是**确认仍然存在**。补充一条确定性事实：`ApplyFacingMode()` 已在 `BeginPlay()` 调用一次，而 C++ `BeginPlay()` 先调 `Super::BeginPlay()`（会派发 BP 的 `ReceiveBeginPlay`），武器通常在 BP 的 BeginPlay 里 spawn/register，所以**第一帧的朝向模式就已按 BP 的注册结果锁定**。若 BP 以 `bRegisterAsEquippedWeapon=true` 注册，英雄从开局就是"跟随镜头"，徒手的移动转向永不出现 → PIE 必测 #1 不变 |
+| 属性复制是否完整 / 有无 `OnRep_*` | ✅ **确认没有任何 `OnRep_*`**。写法本身规范（`override`、先调 `Super::`、`DOREPLIFETIME_CONDITION_NOTIFY` + `REPNOTIFY_Always`、`DamageTaken` 不复制），但：① 没有 OnRep，`REPNOTIFY_Always` 不触发任何回调；② 客户端不会走 `GAMEPLAYATTRIBUTE_REPNOTIFY` / `SetBaseAttributeValueFromReplication`，base value 与 aggregator 不会按复制路径同步。头文件那句 "keeps the client side aggregators in sync even when the value did not change" 的注释**与实现不符**（承诺了代码没做的事）。结论从"半成品"升级为"**半成品 + 注释误导**"，仍建议补 OnRep → 广播 UI，或整段回滚 |
+| `SetupPlayerInputComponent` 实际写法 | ✅ 确认：`InputConfigDataAsset` 判空 → `Cast` 判空 → `APlayerController`/`LocalPlayer` 判空 → 绑动作，全部有日志。**副作用**：Cast 失败直接 `return`，连 MappingContext 都不会加（原来崩溃前至少加过一次）。错误文案指向 `Default Input Component Class` 设置项，这条**是对的、可操作**；但根因仍在 BP/项目设置，C++ 未强制 → "只治标"的结论**确认，不是修正** |
+
+### 11.2 结论撤销 / 修正（我上一轮说错或说过头的）
+
+| 项 | 修正 |
+|---|---|
+| "`MaxRage` 除零可能漏保" | ❌ **撤销**。diff 里三处广播全部改成了 `Max > 0.f ? cur / max : 0.f`，`MaxRage` 也覆盖了。前文 §2.1 #6 的保留意见作废（只是**总结的文字**写得比代码窄） |
+| "`NativeApplyEffectSpecHandleToTarget` 层仍缺 ASC 判空" | ❌ **撤销**。diff 已取出 `SourceAsc` 并对 `TargetAsc`/`SourceAsc`/`InSpecHandle` 三者统一判空后返回无效句柄 |
+| "`RegisterSpawnedWeapon` 应先判空再查 Map" | ❌ **撤销**。diff 已把 nullptr 检查提前到查 Map 之前。但"保留首次注册 → 新的 weapon actor 成为无人接管的孤儿（delegate 未绑、仍在场景里）"的问题**仍在** |
+| "`WarriorBlueprintFunctionLibrary` 4 处都处理了"（总结的说法） | ⚠️ **总结夸大**。diff 实际只改了 **1 处 `CastChecked` + 1 处 `check(InActor)`**，三个调用方补了判空；但 `NativeGetPawnCombatComponentFromActor` 的 `check(InActor)` **原样未动**（[WarriorBlueprintFunctionLibrary.cpp#L47-L49](file:///workspace/Udemy_Training-5174dghg/Source/Udemy_Training/Private/WarriorBlueprintFunctionLibrary.cpp#L47-L49)）→ `BP_GetPawnCombatComponentFromActor(null)` 仍会崩 |
+| "阶段 A 在 5.5 编译 / B-D 在 5.8" 的时间线矛盾 | 降级为文档问题：5.8 已是认可基线，只需以一次干净的 5.8 全量构建日志替代报告 §8 的记录，不再作为风险项 |
+
+### 11.3 结论不变（diff 确认前文判断正确）
+
+- AI 三处**全部原样未动**：`Friendly` 兜底、`SetDefaultSubobjectClass<...>("CrowdFollowingComponent")` 子对象名、`LoseSightRadius = 0`（`WarriorAIController.cpp` 未被 diff 触碰，只加了非 Pawn 的 `Neutral` 返回）。
+- `Build.cs` **未改**（19 个文件里没有它）→ 显式 `UMG` 依赖仍未加。
+- `ToggleWeaponCollision`、`WarriorBaseWeapon` 两处 overlap：确认就是 `UE_LOG(Warning) + return`，静默失效风险**确认**，仍建议改 `ensureMsgf`。
+- `BaseEnemyCharacter`：`TWeakObjectPtr` 守卫实现正确（lambda 经 `EnemyCharacter->` 访问成员，无裸 `this`）；"可改成与英雄一致的同步加载"降级为可选优化。
+- 契约：diff 中**没有任何** `UDEMY_TRAINING_API` 或 `WarriorGameplayTags` 标签名改动 → "无直接契约破坏"**确认**。
+- `BaseAttributeSet` 在 `avatar == nullptr` 时于**属性结算之前**就 return（钳制与死亡标签都不执行）：分层仍不理想（应先结算、只跳过 UI 广播），但正常流程 avatar 非空，属低风险边角，维持"低"。
+
+### 11.4 新增发现（只有看到 diff 才能确定）
+
+1. **自由视角改键即坏（确定性 bug，不是风险猜测）**。`Tick()` 用 `IsInputKeyDown(EKeys::LeftControl)` 轮询，而真正的绑定来自 `DataAsset_InputConfig`。若 FreeLook 被改绑到别的键：按下 → `Input_FreeLookStarted` → `bIsFreeLooking = true`；同一帧 `Tick` 读到 LeftCtrl 未按 → `ExitFreeLook()` → 自由视角被**当帧取消**，并伴随一次镜头回正抖动。`IsInputKeyDown` 在 `const APlayerController*` 上是 const 成员，编译无问题（上轮的不确定性解除），问题纯粹是"硬编码键 vs DataAsset 驱动"。
+2. **`ApplyFacingMode()` 每帧重写两个朝向开关**，形成新的隐式所有权：任何技能/BP/状态机对 `bOrientRotationToMovement` / `bUseControllerDesiredRotation` 的写入都会被下一帧静默覆盖。建议至少加注释声明"这两个字段归 `ABaseHeroCharacter` 独占"，或改成事件驱动 + 一次写入。
+3. `Net/UnrealNetwork.h` 同时出现在 `BaseAttributeSet.h` 与 `.cpp`（头文件那份多余，宏只在 cpp 用；位置本身合法，`generated.h` 仍是最后一个 include）。
+4. `BaseAttributeSet.h` 的注释把 ASC 的子对象复制机制说得比实际更肯定；是否真的能从服务端同步到客户端，只能靠 **2 客户端 PIE** 验证（判据：客户端 `GetCurrentHealth()` 是否等于服务端值、HUD 是否更新）。
+5. 文件清单：diff 是 **19 个文件**，与总结"19 个我改的"一致；但总结表格里的 `.vsconfig`(+5/−3) **不在 diff 里** → 需确认是没导出还是没改。`.uproject` 末尾缺换行（`\ No newline at end of file`），可忽略。
+6. 5.8 按要求不再作为风险项，仅保留"**与缺陷修复拆成两个 commit 提交**"的建议。`ModelContextProtocol` / `AllToolsets` 仍建议单独确认两件事（与 5.8 决策无关）：团队成员是否都装了这两个插件（否则打开工程报缺失）、是否需要补 `"TargetAllowList": ["Editor"]`。
+
+### 11.5 仍然缺的材料
+
+1. **UBT 完整构建日志**（含 warning 统计）——替代报告 §8 里那条 5.5/5.8 混记的验证记录。
+2. **`Config/DefaultEngine.ini`、`Config/DefaultGame.ini` 全文**——阶段 C 的四项配置（GameplayCue 路径大小写、`GlobalDefaultGameMode` 指向空 GameMode 的 BP、重复 RHI 行）仍全部 🟡。
+3. **三个动画资产的 uasset 或截图**（`BS_AxeLocomotion_2D`、`MasterAnimLayer_Hero`、`AnimLayer_HeroAxe`）——阶段 E 仍全部 🟡；`Direction` 已确认可取，但"Y 引脚真的连上、剖分非空、运行时真的有动画"仍未验证。
+4. **英雄 BP 两处配置**：`Input Component Class`（决定是否只是把崩溃改成静默无输入）、武器注册时 `bRegisterAsEquippedWeapon` 的取值与时机（决定 R2 是否已经踩坑）。
