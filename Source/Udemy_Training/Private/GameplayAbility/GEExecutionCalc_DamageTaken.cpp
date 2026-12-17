@@ -110,7 +110,9 @@ void UGEExecutionCalc_DamageTaken::Execute_Implementation(const FGameplayEffectC
 	}
 
 	//Calculate FinalDamageDone
-	const float FinalDamageDone = SourceAttackPower * BaseDamage / TargetDefensePower;
+	// TargetDefensePower 为 0 时避免除零（会得到 inf/NaN）：按 1 处理，等价于不做减伤。
+	const float SafeTargetDefensePower = TargetDefensePower > KINDA_SMALL_NUMBER ? TargetDefensePower : 1.f;
+	const float FinalDamageDone = SourceAttackPower * BaseDamage / SafeTargetDefensePower;
 	/*Debug::Print(TEXT("FinalDamageDone"), FinalDamageDone);*/
 
 	if (FinalDamageDone > 0.f)

@@ -21,6 +21,8 @@ void UWarriorBlueprintFunctionLibrary::AddGameplayTagToActorIfNone(AActor* InAct
 
 	if (!ASC)
 	{
+		// 有属性集却没有 Warrior 的 ASC 属于配置错误；运行时降级为上屏/日志提示而不是静默丢弃标签。
+		ensureMsgf(false, TEXT("Could not get a UBaseAbilitySystemComponent from %s, tag %s is not added."), *GetNameSafe(InActor), *TagToAdd.ToString());
 		return;
 	}
 
@@ -36,6 +38,7 @@ void UWarriorBlueprintFunctionLibrary::RemoveGameplayTagFromActorIfFound(AActor*
 
 	if (!ASC)
 	{
+		ensureMsgf(false, TEXT("Could not get a UBaseAbilitySystemComponent from %s, tag %s is not removed."), *GetNameSafe(InActor), *TagToRemove.ToString());
 		return;
 	}
 
@@ -64,7 +67,10 @@ void UWarriorBlueprintFunctionLibrary::BP_DoesActorHaveTag(AActor* InActor, FGam
 
 UPawnCombatComponent* UWarriorBlueprintFunctionLibrary::NativeGetPawnCombatComponentFromActor(AActor* InActor)
 {
-	check(InActor);
+	if (!InActor)
+	{
+		return nullptr;
+	}
 
 	if (IPawnCombatInterface* PawnCombatInterface = Cast<IPawnCombatInterface>(InActor))
 	{

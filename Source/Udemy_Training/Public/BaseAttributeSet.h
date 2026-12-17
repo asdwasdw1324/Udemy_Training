@@ -7,10 +7,10 @@
 #include "CoreMinimal.h"
 #include "AbilitySystemComponent.h"
 #include "AttributeSet.h"
-#include "Net/UnrealNetwork.h"
 #include "BaseAttributeSet.generated.h"
 
 class IPawnUIInterface;
+class UPawnUIComponent;
 
 #define ATTRIBUTE_ACCESSORS(ClassName, PropertyName) \
 GAMEPLAYATTRIBUTE_PROPERTY_GETTER(ClassName, PropertyName) \
@@ -34,6 +34,20 @@ public:
 	// The ability system component registers every UAttributeSet found under its owner as a
 	// replicated sub object, so the attributes only need to declare themselves here.
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	// 复制回调只在客户端执行：服务端刷新 UI 走 PostGameplayEffectExecute，
+	// 客户端没有 PostGameplayEffectExecute，必须在这里复用现有的 UI 委托补广播。
+	UFUNCTION()
+	void OnRep_CurrentHealth(const FGameplayAttributeData& OldValue);
+
+	UFUNCTION()
+	void OnRep_MaxHealth(const FGameplayAttributeData& OldValue);
+
+	UFUNCTION()
+	void OnRep_CurrentRage(const FGameplayAttributeData& OldValue);
+
+	UFUNCTION()
+	void OnRep_MaxRage(const FGameplayAttributeData& OldValue);
 
 	UPROPERTY(BlueprintReadOnly, Replicated, Category = "Health")
 	FGameplayAttributeData CurrentHealth;
@@ -66,5 +80,11 @@ public:
 	ATTRIBUTE_ACCESSORS(UBaseAttributeSet, DamageTaken)
 
 private:
+	// 惰性解析并缓存 Avatar 上的 UI 接口，供服务端（PostGameplayEffectExecute）与客户端（OnRep_*）共用。
+	IPawnUIInterface* GetCachedPawnUIInterface();
+
+	void BroadcastHealthChanged();
+	void BroadcastRageChanged();
+
 	TWeakInterfacePtr<IPawnUIInterface> CachedPawnUIInterface;
 };

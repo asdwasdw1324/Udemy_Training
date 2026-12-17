@@ -14,9 +14,8 @@
 #include "DataAsset/DataAsset_InputConfig.h"
 #include "Combat/HeroCombatComponent.h"
 #include "UI/HeroUIComponent.h"
-#include "TimerManager.h"
 #include "GameFramework/PlayerController.h"
-#include "InputCoreTypes.h"
+#include "TimerManager.h"
 
 
 ABaseHeroCharacter::ABaseHeroCharacter()
@@ -28,10 +27,6 @@ ABaseHeroCharacter::ABaseHeroCharacter()
 	bUseControllerRotationRoll = false;
 
 	bIsFreeLooking = false;
-
-	// ABaseCharacter 关闭了 Tick；自由视角的兜底校验和朝向模式刷新都需要它，所以在英雄类里打开。
-	PrimaryActorTick.bCanEverTick = true;
-	PrimaryActorTick.bStartWithTickEnabled = true;
 
 	// Configure character movement
 	HeroMovementComponent = GetCharacterMovement();
@@ -143,40 +138,31 @@ void ABaseHeroCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 	BaseHeroEnhancedInputComponent->BindNativeInputAction(InputConfigDataAsset, WarriorGameplayTags::InputTag_Jump, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
 	BaseHeroEnhancedInputComponent->BindNativeInputAction(InputConfigDataAsset, WarriorGameplayTags::InputTag_FreeLook, ETriggerEvent::Started,  this, &ABaseHeroCharacter::Input_FreeLookStarted);
 	BaseHeroEnhancedInputComponent->BindNativeInputAction(InputConfigDataAsset, WarriorGameplayTags::InputTag_FreeLook, ETriggerEvent::Completed, this, &ABaseHeroCharacter::Input_FreeLookEnded);
+	// 输入被取消（切换映射上下文、输入被屏蔽等）时不会触发 Completed，必须同样退出自由视角。
+	BaseHeroEnhancedInputComponent->BindNativeInputAction(InputConfigDataAsset, WarriorGameplayTags::InputTag_FreeLook, ETriggerEvent::Canceled, this, &ABaseHeroCharacter::Input_FreeLookEnded);
 	BaseHeroEnhancedInputComponent->BindAbilityInputAction(InputConfigDataAsset, this, &ThisClass::Input_AbilityInputPressed, &ABaseHeroCharacter::Input_AbilityInputReleased);
 }
 
 void ABaseHeroCharacter::BeginPlay()
 {
 	Super::BeginPlay();
-	
+
+	// 装备武器变化时刷新朝向模式：订阅事件而不是每帧轮询。
+	if (HeroCombatComponent)
+	{
+		HeroCombatComponent->OnCurrentEquippedWeaponChanged.AddUObject(this, &ABaseHeroCharacter::HandleCurrentEquippedWeaponChanged);
+	}
+
 	ApplyFacingMode();
 }
 
-void ABaseHeroCharacter::Tick(float DeltaTime)
+void ABaseHeroCharacter::UnPossessed()
 {
-	Super::Tick(DeltaTime);
-	
-	// 兜底：以按键真值为准校正 bIsFreeLooking。
-	// Completed 事件可能丢失（切换映射上下文、输入被屏蔽、重新 possess），
-	// 一旦丢失角色会永久停在自由视角状态，再也不转身。
-	if (const APlayerController* PlayerController = GetController<APlayerController>())
-	{
-		// 这里读的是 LeftControl 本体；如果以后把自由视角改绑到别的键，这里要同步修改。
-		const bool bFreeLookKeyDown = PlayerController->IsInputKeyDown(EKeys::LeftControl);
-		
-		if (bFreeLookKeyDown && !bIsFreeLooking)
-		{
-			EnterFreeLook();
-		}
-		else if (!bFreeLookKeyDown && bIsFreeLooking)
-		{
-			ExitFreeLook();
-		}
-	}
-	
-	// 武器可能在技能里被装备或卸下，所以每帧刷新一次朝向模式。
-	ApplyFacingMode();
+	Super::UnPossessed();
+
+	// 控制器离开后不会再收到按键的 Completed/Canceled 事件，这里复位自由视角，
+	// 避免下次 Possess 时角色卡在自由视角状态。
+	ExitFreeLook();
 }
 
 void ABaseHeroCharacter::Input_Move(const FInputActionValue& Value)
@@ -293,6 +279,11 @@ void ABaseHeroCharacter::ApplyFacingMode()
 bool ABaseHeroCharacter::HasEquippedWeapon() const
 {
 	return HeroCombatComponent && HeroCombatComponent->GetCharacterCurrentEquippedWeapon() != nullptr;
+}
+
+void ABaseHeroCharacter::HandleCurrentEquippedWeaponChanged(AWarriorBaseWeapon* /*NewWeapon*/, AWarriorBaseWeapon* /*OldWeapon*/)
+{
+	ApplyFacingMode();
 }
 
 void ABaseHeroCharacter::Input_AbilityInputPressed(FGameplayTag InInputTag)

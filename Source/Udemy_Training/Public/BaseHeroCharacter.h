@@ -18,6 +18,7 @@ class UDataAsset_StartUpDataBase;
 struct FInputActionValue;
 class UHeroCombatComponent;
 class UHeroUIComponent;
+class AWarriorBaseWeapon;
 
 //BaseHeroCharacter class to provide based hero functionality for all hero characters in the game.
 //Include Camera, Movement and Combat components, provide input data asset for input configuration.
@@ -46,6 +47,7 @@ protected:
 
 	//~ Begin APawn Interface.
 	virtual void PossessedBy(AController* NewController) override;
+	virtual void UnPossessed() override;
 	//~ End APawn Interface.
 	
 	//~ For binding input mapping context and input actions in it.
@@ -53,9 +55,6 @@ protected:
 	
 	//~ Function to call back when game start.
 	virtual void BeginPlay() override;
-
-	//~ Tick 每帧校正自由视角状态并刷新朝向模式。
-	virtual void Tick(float DeltaTime) override;
 
 #pragma region Components
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera", meta = (AllowPrivateAccess = "true"))
@@ -91,15 +90,19 @@ protected:
 	
 #pragma endregion
 
-	// 自由视角状态切换。两个函数都是幂等的，输入事件和 Tick 兜底都可以驱动。
+	// 自由视角状态切换，由输入事件驱动，均为幂等实现。
 	void EnterFreeLook();
 	void ExitFreeLook();
 
 	// 按当前状态刷新朝向模式：持斧且未自由视角 => 角色平滑跟随镜头；其余保持原有行为。
+	// 只在武器变化、自由视角切换时调用，不再每帧调用。
 	void ApplyFacingMode();
 
 	// 当前是否持有武器（由战斗组件记录）。
 	bool HasEquippedWeapon() const;
+
+	// 战斗组件的装备武器变化回调，用于刷新朝向模式。
+	void HandleCurrentEquippedWeaponChanged(AWarriorBaseWeapon* NewWeapon, AWarriorBaseWeapon* OldWeapon);
 
 public:
 	//Getters for HeroCombatComponent.

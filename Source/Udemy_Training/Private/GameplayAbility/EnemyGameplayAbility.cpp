@@ -15,5 +15,7 @@ ABaseEnemyCharacter* UEnemyGameplayAbility::GetBaseEnemyCharacterFromActorInfo()
 
 UEnemyCombatComponent* UEnemyGameplayAbility::GetEnemyCombatComponentFromActorInfo()
 {
-	return GetBaseEnemyCharacterFromActorInfo()->GetEnemyCombatComponent();	
+	ABaseEnemyCharacter* EnemyCharacter = GetBaseEnemyCharacterFromActorInfo();
+
+	return EnemyCharacter ? EnemyCharacter->GetEnemyCombatComponent() : nullptr;
 }

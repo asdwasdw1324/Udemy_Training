@@ -18,7 +18,16 @@ AWarriorHeroWeapon* UHeroCombatComponent::GetHeroCurrentEquippedWeapon() const
 
 float UHeroCombatComponent::GetHeroCurrentEquippedWeaponDamageAtLevel(float InLevel) const
 {
-	return GetHeroCurrentEquippedWeapon()->HeroWeaponData.WeaponBaseDamage.GetValueAtLevel(InLevel);
+	const AWarriorHeroWeapon* CurrentWeapon = GetHeroCurrentEquippedWeapon();
+
+	if (!CurrentWeapon)
+	{
+		// 未装备武器时蓝图仍在查询伤害：开发期提示，运行时返回 0 由调用方决定后续流程。
+		ensureMsgf(false, TEXT("%s queries weapon damage without an equipped weapon."), *GetNameSafe(GetOwningPawn()));
+		return 0.f;
+	}
+
+	return CurrentWeapon->HeroWeaponData.WeaponBaseDamage.GetValueAtLevel(InLevel);
 }
 
 void UHeroCombatComponent::OnHitTargetActor(AActor* HitActor)
